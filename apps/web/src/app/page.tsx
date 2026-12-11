@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Megaphone, MessagesSquare, Sparkles } from "lucide-react";
 import { SectionCard, SentimentChip, Delta } from "@/components/ui";
 import { MiniPriceArea } from "@/components/charts";
-import { getIssues, getNotices, getRealEstate } from "@/lib/data";
+import { getBriefing, getIssues, getNotices, getRealEstate } from "@/lib/data";
 
 export default async function HomePage() {
-  const [notices, issues, re] = await Promise.all([getNotices(), getIssues(), getRealEstate()]);
+  const [notices, issues, re, brief] = await Promise.all([getNotices(), getIssues(), getRealEstate(), getBriefing()]);
+  const sale = re.summary[0];
   return (
     <div className="space-y-6">
       <section className="card flex flex-col gap-4 bg-gradient-to-br from-brand-600 to-brand-900 p-6 text-white sm:flex-row sm:items-center sm:justify-between">
@@ -14,7 +15,18 @@ export default async function HomePage() {
             <Sparkles className="h-4 w-4" /> AI 오늘의 브리핑
           </div>
           <p className="max-w-xl text-[15px] leading-relaxed">
-            이번 주는 <b>승강기 정기점검(12/16)</b> 일정이 있고, 커뮤니티에서는 <b>지하주차장 이중주차</b> 이슈가 가장 활발합니다. 84㎡ 매매가는 전월 대비 소폭 상승했어요.
+            {brief.notice && (
+              <>{brief.isWork ? "이번 주 작업 공고: " : "최근 공지: "}<b>{brief.notice.title}</b>({brief.notice.date.slice(5).replace("-", "/")}). </>
+            )}
+            {brief.community?.topIssue && (
+              <>최근 7일 커뮤니티에서는 <b>{brief.community.topIssue}</b> 이슈가 가장 많았고(글 {brief.community.topCount}건)
+              {brief.community.keywords.length > 0 && <>, 자주 언급된 키워드는 <b>{brief.community.keywords.join(", ")}</b></>}입니다. </>
+            )}
+            {sale && sale.value !== "-" && !re.sample && (
+              <>최근월 평균 매매가는 <b>{sale.value}</b>
+              {sale.delta !== 0 && <>으로 전월 대비 {Math.abs(sale.delta)}% {sale.delta > 0 ? "올랐" : "내렸"}어요.</>}
+              {sale.delta === 0 && <>입니다.</>}</>
+            )}
           </p>
         </div>
         <Link href="/chat" className="shrink-0 rounded-xl bg-white px-4 py-2.5 text-center text-sm font-semibold text-brand-700 hover:bg-brand-50">
@@ -23,18 +35,20 @@ export default async function HomePage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="최근 공지사항 요약" href="/chat" sample={notices.sample}>
+        <SectionCard title="최근 공지사항 요약" href="/notices" sample={notices.sample}>
           <ul className="divide-y divide-slate-100">
             {notices.items.map((n) => (
               <li key={n.id} className="py-3 first:pt-0 last:pb-0">
-                <div className="mb-1 flex items-center gap-2">
-                  <Megaphone className="h-4 w-4 text-brand-500" />
-                  <span className="chip bg-brand-50 text-brand-700">{n.category}</span>
-                  {n.pinned && <span className="chip bg-red-50 text-red-600">중요</span>}
-                  <span className="ml-auto text-xs text-slate-400">{n.date.slice(5).replace("-", ".")}</span>
-                </div>
-                <div className="text-sm font-semibold text-slate-900">{n.title}</div>
-                <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{n.summary}</p>
+                <Link href={notices.sample ? "/notices" : `/notices/${n.id}`} className="block rounded-lg hover:bg-slate-50">
+                  <div className="mb-1 flex items-center gap-2">
+                    <Megaphone className="h-4 w-4 text-brand-500" />
+                    <span className="chip bg-brand-50 text-brand-700">{n.category}</span>
+                    {n.pinned && <span className="chip bg-red-50 text-red-600">중요</span>}
+                    <span className="ml-auto text-xs text-slate-400">{n.date.slice(5).replace("-", ".")}</span>
+                  </div>
+                  <div className="text-sm font-semibold text-slate-900">{n.title}</div>
+                  <p className="mt-0.5 line-clamp-1 text-sm text-slate-500">{n.summary}</p>
+                </Link>
               </li>
             ))}
           </ul>

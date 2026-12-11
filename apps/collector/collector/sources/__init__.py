@@ -19,5 +19,8 @@ def make_source(name: str, settings: Settings, root: Path = Path(".")) -> Source
     if name == "adb_ui":
         import os
         from .adb_ui_source import AdbUiSource
-        return AdbUiSource(serial=os.getenv("ADB_SERIAL") or None, data_dir=settings.data_dir)
+        return AdbUiSource(serial=os.getenv("ADB_SERIAL") or None, data_dir=settings.data_dir,
+                           delay=float(os.getenv("ADB_DELAY", "0.7")), ocr=os.getenv("COLLECT_OCR", "1") == "1",
+                           resume_here=os.getenv("ADB_RESUME_HERE", "0") in ("1", "down", "up"),
+                           resume_up=os.getenv("ADB_RESUME_HERE", "0") == "up")
     raise ValueError(f"알 수 없는 소스: {name}")

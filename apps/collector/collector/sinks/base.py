@@ -43,6 +43,9 @@ class Sink(ABC):
     def save_post(self, post: Post, content_hash: str, author_hash: str | None, existing_id: str | None) -> str:
         """신규면 insert, existing_id 가 있으면 update. 게시글 DB id 반환."""
 
+    def save_comments(self, post_id: str, comments: list, salt: str) -> None:
+        """게시글의 댓글을 통째로 교체 저장. 지원하지 않는 싱크는 무시."""
+
     @abstractmethod
     def attachments_of(self, notice_id: str) -> list[AttachmentRecord]: ...
 

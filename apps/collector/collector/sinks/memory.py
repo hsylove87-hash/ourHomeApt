@@ -38,6 +38,10 @@ class MemorySink(Sink):
                            "published_at": post.published_at, "author_hash": author_hash, "content_hash": content_hash, "category": post.category}
         return pid
 
+    def save_comments(self, post_id, comments, salt):
+        self.comments = getattr(self, "comments", {})
+        self.comments[post_id] = list(comments)
+
     def attachments_of(self, notice_id):
         return [AttachmentRecord(i, a["file_name"], a["sha256"], a["status"]) for i, a in self.atts.items() if a["notice_id"] == notice_id]
 

@@ -22,6 +22,14 @@ def _boards(arg: str) -> list[str]:
     return ["notice", "community"] if arg == "all" else [arg]
 
 
+def _since(args):
+    s = getattr(args, "since", None)
+    if not s:
+        return None
+    from datetime import datetime, timedelta, timezone
+    return datetime.strptime(s, "%Y-%m-%d").replace(tzinfo=timezone(timedelta(hours=9)))
+
+
 def cmd_run(args, settings: Settings, trigger="manual") -> int:
     from .pipeline import Collector
     source, sink = _build(args, settings)
@@ -29,7 +37,7 @@ def cmd_run(args, settings: Settings, trigger="manual") -> int:
         c = Collector(source, sink, settings)
         bad = 0
         for b in _boards(args.board):
-            st = c.run(b, limit=args.limit, recheck_recent=args.recheck, trigger=trigger)
+            st = c.run(b, limit=args.limit, recheck_recent=args.recheck, trigger=trigger, since=_since(args))
             bad += 1 if st.failed else 0
         if not args.dry_run:
             _auto_prune(sink)
@@ -60,6 +68,26 @@ def cmd_watch(args, settings: Settings) -> int:
         except Exception:  # noqa: BLE001 한 번 실패해도 다음 주기에 계속
             log.exception("수집 주기 실패")
         time.sleep(args.interval * 60)
+
+
+def cmd_molit(args, settings: Settings) -> int:
+    from .molit import MolitCollector, MolitConfig, SupabaseTradeSink
+    from .retry import PermanentError
+    from .sinks.supabase import SupabaseSink
+    try:
+        c = MolitCollector(settings, MolitConfig.from_env(),
+                           sink=None if args.dry_run else SupabaseTradeSink(SupabaseSink(settings)))
+    except PermanentError as e:
+        print(f"→ {e}", file=sys.stderr)
+        return 1
+    st = c.run(args.months)
+    print(f"{st.months}개월 · API {st.api_calls}회 · 조회 {st.fetched}건 · 대상 단지 {st.matched}건 · "
+          f"저장 {st.saved}건{' (dry-run)' if args.dry_run else ''}")
+    for e in st.errors:
+        print("  오류:", e, file=sys.stderr)
+    if st.fetched and not st.matched:
+        print("→ 조회는 됐지만 대상 단지와 일치하는 거래가 없습니다. MOLIT_APT_KEYWORDS / MOLIT_LEGAL_DONG 을 확인하세요.", file=sys.stderr)
+    return 1 if st.errors else 0
 
 
 def cmd_extract(args, settings: Settings) -> int:
@@ -128,10 +156,14 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--source", choices=["fixture", "http_api", "appium", "adb_ui"], default="fixture")
         sp.add_argument("--root", default=".", help="fixtures/ 및 설정 파일이 있는 폴더")
         sp.add_argument("--limit", type=int, default=30)
+        sp.add_argument("--since", help="이 작성일(YYYY-MM-DD) 이후 글만 수집")
         sp.add_argument("--recheck", type=int, default=0, help="최근 N개 기존 글 재확인(수정/첨부 보완)")
         sp.add_argument("--dry-run", action="store_true", help="DB 에 쓰지 않고 메모리에서만 실행")
 
     r = sub.add_parser("run", help="수동 수집 1회"); common(r); r.set_defaults(fn=cmd_run)
+    mo = sub.add_parser("molit", help="국토교통부 실거래가 수집(매매/전월세)")
+    mo.add_argument("--months", type=int, default=3, help="이번 달부터 거슬러 올라갈 개월 수")
+    mo.add_argument("--dry-run", action="store_true"); mo.set_defaults(fn=cmd_molit)
     w = sub.add_parser("watch", help="주기적 자동 수집"); common(w); w.add_argument("--interval", type=int, default=60, help="분"); w.set_defaults(fn=cmd_watch, recheck=5)
     e = sub.add_parser("extract", help="첨부 파일 하나의 텍스트 추출 테스트"); e.add_argument("file"); e.add_argument("--chars", type=int, default=1000); e.set_defaults(fn=cmd_extract)
     a = sub.add_parser("probe", help="ADB 로 앱 구조 점검(읽기 전용)"); a.add_argument("--keyword", help="패키지명 검색어"); a.add_argument("--package"); a.add_argument("--screen", action="store_true", help="현재 화면 UI 계층 분석"); a.add_argument("--save"); a.set_defaults(fn=cmd_probe)

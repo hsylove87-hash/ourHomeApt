@@ -1,8 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import {
-  issues as mockIssues, notices as mockNotices, priceSummary as mockSummary, priceTrend as mockTrend,
-  trades as mockTrades, volumeTrend as mockVolume, type Issue, type Notice, type Trade,
+  issues as mockIssues, notices as mockNotices, type Issue, type Notice, type Trade,
 } from "@/lib/mock";
 
 export type Profile = { display_name: string | null; dong: string | null; ho: string | null; role: string; verified: boolean };
@@ -28,30 +27,175 @@ export async function getProfile(): Promise<{ email: string | null; profile: Pro
 export async function getNotices(limit = 4) {
   const supabase = createClient();
   const { data } = await supabase
-    .from("notices").select("id,title,content,category,published_at")
+    .from("notices").select("id,title,content,category,published_at,headline,brief")
     .order("published_at", { ascending: false }).limit(limit);
   if (!data?.length) return { items: mockNotices, sample: true };
   const items: Notice[] = data.map((n) => ({
-    id: n.id, title: n.title, category: n.category,
-    summary: n.content.replace(/\s+/g, " ").slice(0, 120),
+    id: n.id, title: n.headline || n.title, category: n.category,
+    summary: n.brief || noticeFallbackSummary(n.content),
     date: String(n.published_at).slice(0, 10),
   }));
   return { items, sample: false };
 }
 
+// 요약이 아직 없을 때: OCR 잡음 줄을 빼고 첫 문장만 사용
+function noticeFallbackSummary(content: string) {
+  const body = content.split("[이미지 글자(OCR)]")[0].replace(/\s+/g, " ").trim();
+  return body.slice(0, 80);
+}
+
 export async function getIssues() {
   const supabase = createClient();
   const { data } = await supabase
-    .from("community_topics").select("id,topic_name,description,mention_count,period_end")
-    .order("period_end", { ascending: false }).order("mention_count", { ascending: false }).limit(6);
+    .from("community_topics").select("id,topic_name,description,mention_count,comment_count,positive,neutral,negative,period_end")
+    .order("period_end", { ascending: false }).order("mention_count", { ascending: false }).limit(8);
   if (!data?.length) return { items: mockIssues, sample: true };
-  const items: Issue[] = data.map((t) => ({
-    id: t.id, title: t.topic_name, summary: t.description ?? "", tag: "이슈",
-    sentiment: "중립", posts: t.mention_count, comments: 0,
-  }));
+  const items: Issue[] = data.map((t) => {
+    const pos = t.positive ?? 0, neu = t.neutral ?? 0, neg = t.negative ?? 0;
+    return {
+      id: t.id, title: t.topic_name, summary: t.description ?? "", tag: "이슈",
+      sentiment: neg > pos && neg >= neu ? "부정" : pos > neg && pos >= neu ? "긍정" : "중립",
+      posts: t.mention_count, comments: t.comment_count ?? 0,
+    };
+  });
   return { items, sample: false };
 }
 
+const WORK_RE = /작업|공사|점검|소독|방역|단수|정전|세척|교체|보수|청소|도장|누수|저수조/;
+
+// 메인 브리핑: 이번 주 작업공고(없으면 최근 공지) + 최근 7일 커뮤니티 키워드·최다 이슈
+export async function getBriefing() {
+  const supabase = createClient();
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+
+  const { data: nt } = await supabase
+    .from("notices").select("id,title,headline,published_at")
+    .order("published_at", { ascending: false }).limit(60);
+  const rows = (nt ?? []).map((n) => ({
+    id: n.id as string, title: (n.headline || n.title) as string,
+    date: String(n.published_at).slice(0, 10), at: new Date(n.published_at),
+  }));
+  const work = rows.find((n) => n.at >= monday && WORK_RE.test(n.title));
+  const notice = work ?? rows[0] ?? null;
+
+  const since = new Date(now.getTime() - 7 * 86400000).toISOString();
+  const { data: ps } = await supabase
+    .from("community_posts").select("title,issue_name")
+    .gte("published_at", since).limit(1000);
+  let community: { total: number; topIssue: string | null; topCount: number; keywords: string[] } | null = null;
+  if (ps?.length) {
+    const issues = new Map<string, number>();
+    const words = new Map<string, number>();
+    const STOP = new Set(["안녕하세요", "문의", "질문", "관련", "확인", "혹시", "있나요", "궁금", "공유", "부탁", "드립니다", "입니다", "합니다"]);
+    for (const p of ps) {
+      if (p.issue_name) issues.set(p.issue_name, (issues.get(p.issue_name) ?? 0) + 1);
+      const seen = new Set<string>();
+      for (const raw of String(p.title ?? "").match(/[가-힣A-Za-z0-9]{2,}/g) ?? []) {
+        const w = raw.replace(/(은|는|이|가|을|를|에|의|도|로|과|와|에서|으로)$/, "");
+        if (w.length >= 2 && !STOP.has(w) && !/^\d+$/.test(w)) seen.add(w);
+      }
+      seen.forEach((w) => words.set(w, (words.get(w) ?? 0) + 1));
+    }
+    const top = [...issues.entries()].sort((a, b) => b[1] - a[1])[0];
+    const keywords = [...words.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([w]) => w);
+    community = { total: ps.length, topIssue: top?.[0] ?? null, topCount: top?.[1] ?? 0, keywords };
+  }
+  return { notice, isWork: !!work, community };
+}
+export type BoardPost = { id: string; title: string; summary: string; sentiment: string; date: string };
+export type BoardIssue = { name: string; count: number; prev: number; growth: number | null; description: string; posts: BoardPost[] };
+export type BoardKeyword = { word: string; count: number };
+export type BoardPeriod = { total: number; issues: BoardIssue[]; keywords: BoardKeyword[] };
+export type CommunityBoard = Record<"7" | "30", BoardPeriod>;
+
+const KW_STOP = new Set(["안녕하세요", "문의", "질문", "관련", "확인", "혹시", "있나요", "궁금", "공유", "부탁", "드립니다", "입니다", "합니다", "있어요", "있습니다"]);
+
+function keywordsOf(title: string) {
+  const out = new Set<string>();
+  for (const raw of title.match(/[가-힣A-Za-z0-9]{2,}/g) ?? []) {
+    const w = raw.replace(/(은|는|이|가|을|를|에|의|도|로|과|와|에서|으로)$/, "");
+    if (w.length >= 2 && !KW_STOP.has(w) && !/^\d+$/.test(w)) out.add(w);
+  }
+  return out;
+}
+
+// 도란도란 이슈 보드: 최근 7일/30일 기준 이슈·키워드·게시글 그룹, 직전 동일 기간 대비 증감
+export async function getCommunityBoard(): Promise<CommunityBoard | null> {
+  const supabase = createClient();
+  const DAY = 86400000;
+  const now = Date.now();
+  const { data } = await supabase
+    .from("community_posts").select("id,title,issue_name,post_summary,sentiment,published_at")
+    .not("issue_name", "is", null).gte("published_at", new Date(now - 60 * DAY).toISOString())
+    .order("published_at", { ascending: false }).limit(2000);
+  if (!data?.length) return null;
+  const { data: topics } = await supabase.from("community_topics").select("topic_name,description");
+  const desc = new Map((topics ?? []).map((t) => [t.topic_name as string, (t.description as string) ?? ""]));
+
+  const build = (days: number): BoardPeriod => {
+    const cur = data.filter((p) => now - new Date(p.published_at).getTime() <= days * DAY);
+    const prevRows = data.filter((p) => {
+      const age = now - new Date(p.published_at).getTime();
+      return age > days * DAY && age <= 2 * days * DAY;
+    });
+    const prevCount = new Map<string, number>();
+    prevRows.forEach((p) => prevCount.set(p.issue_name!, (prevCount.get(p.issue_name!) ?? 0) + 1));
+    const groups = new Map<string, BoardPost[]>();
+    const words = new Map<string, number>();
+    for (const p of cur) {
+      const g = groups.get(p.issue_name!) ?? [];
+      g.push({ id: p.id, title: p.title, summary: p.post_summary ?? "", sentiment: p.sentiment ?? "중립", date: String(p.published_at).slice(0, 10) });
+      groups.set(p.issue_name!, g);
+      keywordsOf(String(p.title ?? "")).forEach((w) => words.set(w, (words.get(w) ?? 0) + 1));
+    }
+    const issues = [...groups.entries()].map(([name, posts]) => {
+      const prev = prevCount.get(name) ?? 0;
+      return { name, count: posts.length, prev, growth: prev > 0 ? Math.round(((posts.length - prev) / prev) * 100) : null, description: desc.get(name) ?? "", posts };
+    }).sort((a, b) => b.count - a.count);
+    const keywords = [...words.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([word, count]) => ({ word, count }));
+    return { total: cur.length, issues, keywords };
+  };
+  return { "7": build(7), "30": build(30) };
+}
+// 도란도란 분석 화면용: 주차별 이슈 추이, 분위기 비율, 이슈별 글 수
+export async function getCommunityStats() {
+  const supabase = createClient();
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data } = await supabase
+    .from("community_posts").select("published_at,issue_name,sentiment")
+    .not("issue_name", "is", null).gte("published_at", since).limit(2000);
+  if (!data?.length) return null;
+  const byIssue = new Map<string, number>();
+  data.forEach((p) => byIssue.set(p.issue_name!, (byIssue.get(p.issue_name!) ?? 0) + 1));
+  const ranked = [...byIssue.entries()].sort((a, b) => b[1] - a[1]);
+  const keys = ranked.slice(0, 4).map(([k]) => k);
+  const weeks = new Map<string, Record<string, number>>();
+  data.forEach((p) => {
+    const d = new Date(p.published_at);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // 해당 주 월요일
+    const key = `${d.getMonth() + 1}/${d.getDate()}`;
+    const row = weeks.get(key) ?? {};
+    const issue = keys.includes(p.issue_name!) ? p.issue_name! : null;
+    if (issue) row[issue] = (row[issue] ?? 0) + 1;
+    weeks.set(key, row);
+  });
+  const trend = [...weeks.entries()].sort((a, b) => {
+    const f = (s: string) => { const [m, d] = s.split("/").map(Number); return m * 100 + d; };
+    return f(a[0]) - f(b[0]);
+  }).map(([week, row]) => ({ week, ...Object.fromEntries(keys.map((k) => [k, row[k] ?? 0])) }));
+  const total = data.length;
+  const cnt = (s: string) => data.filter((p) => p.sentiment === s).length;
+  const pct = (n: number) => Math.round((n / total) * 100);
+  const sentiment = [
+    { name: "긍정", value: pct(cnt("긍정")), color: "#14b8a6" },
+    { name: "중립", value: pct(cnt("중립")), color: "#94a3b8" },
+    { name: "부정", value: pct(cnt("부정")), color: "#f59e0b" },
+  ];
+  return { trend, keys, sentiment, ranked: ranked.slice(0, 6), total };
+}
 export async function getRealEstate() {
   const supabase = createClient();
   const { data } = await supabase
@@ -59,7 +203,13 @@ export async function getRealEstate() {
     .select("id,transaction_type,exclusive_area,price,deposit,monthly_rent,contract_date,floor")
     .order("contract_date", { ascending: false }).limit(500);
   if (!data?.length) {
-    return { trades: mockTrades, priceTrend: mockTrend, volumeTrend: mockVolume, summary: mockSummary, sample: true };
+    // 수집된 실거래가가 없으면 가상 데이터 대신 빈 상태를 반환
+    const empty = (label: string) => ({ label, value: "-", delta: 0, note: "수집된 거래 없음", unit: "%" });
+    return {
+      trades: [] as Trade[], priceTrend: [] as { month: string; 매매: number | null; 전세: number | null }[],
+      volumeTrend: [] as { month: string; 거래량: number }[],
+      summary: [empty("최근월 평균 매매가"), empty("최근월 평균 전세가")], sample: false,
+    };
   }
 
   const trades: Trade[] = data.slice(0, 10).map((t) => ({

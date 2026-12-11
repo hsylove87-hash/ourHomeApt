@@ -10,11 +10,13 @@ def load_dotenv(path: Path) -> None:
     if not path.is_file():
         return
     raw = path.read_bytes()
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:  # 메모장 등에서 CP949 로 저장된 경우
-        text = raw.decode("cp949", errors="replace")
-    for line in text.splitlines():
+    lines = []
+    for b in raw.splitlines():  # 줄 단위로 판별: UTF-8/CP949 가 섞인 파일도 처리
+        try:
+            lines.append(b.decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            lines.append(b.decode("cp949", errors="replace"))
+    for line in lines:
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

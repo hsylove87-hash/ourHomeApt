@@ -29,6 +29,18 @@ def adb_path() -> str | None:
     return None
 
 
+def screencap(serial: str | None = None) -> bytes:
+    """현재 화면 PNG (읽기 전용)."""
+    exe = adb_path()
+    if not exe:
+        raise RuntimeError("adb 를 찾을 수 없습니다 (winget install Google.PlatformTools)")
+    cmd = [exe] + (["-s", serial] if serial else []) + ["exec-out", "screencap", "-p"]
+    r = subprocess.run(cmd, capture_output=True, timeout=60)
+    if r.returncode or not r.stdout.startswith(b"\x89PNG"):
+        raise RuntimeError("화면 캡처 실패")
+    return r.stdout
+
+
 def adb(args: list[str], serial: str | None = None, timeout: int = 60) -> str:
     exe = adb_path()
     if not exe:

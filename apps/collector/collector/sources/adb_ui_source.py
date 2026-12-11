@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .. import adb_probe
-from ..models import AttachmentRef, Board, Post, PostRef
+from ..models import AttachmentRef, Board, Comment, Post, PostRef
 from .base import Source, SourceError
 
 log = logging.getLogger("adb_ui")
@@ -98,6 +98,27 @@ def parse_list(nodes: list[Node], top: int = 240, bottom: int = 2300) -> list[tu
     return items
 
 
+def parse_comments(nodes: list[Node]) -> list[Comment]:
+    """상세 화면 노드에서 댓글 목록. 대댓글은 닉네임 x 좌표가 더 오른쪽에 있다."""
+    out: list[Comment] = []
+    nick: Node | None = None
+    is_author = False
+    date_text = ""
+    for n in nodes:
+        if n.rid == "reply_info":
+            nick, is_author, date_text = None, False, ""
+        elif n.rid == "txtv_usernickname" and n.bounds[0] < 600 and n.bounds[1] > 0:
+            nick, is_author, date_text = n, False, ""
+        elif n.rid == "txtv_writer":
+            is_author = True
+        elif n.rid == "txtv_reply_regdate":
+            date_text = n.text
+        elif n.rid == "txtv_reply_contents" and n.text.strip():
+            out.append(Comment(content=n.text.strip(), author=nick.text if nick else None, written_at=parse_date(date_text),
+                               is_reply=n.bounds[0] >= 200, is_author=is_author))
+    return out
+
+
 def parse_detail(nodes: list[Node], board: str) -> dict:
     by = {}
     files: list[tuple[str, str]] = []
@@ -120,7 +141,13 @@ def parse_detail(nodes: list[Node], board: str) -> dict:
 class AdbUiSource(Source):
     name = "adb_ui"
 
-    def __init__(self, serial: str | None = None, package: str = PACKAGE, data_dir: Path = Path("data"), delay: float = 1.2):
+    def __init__(self, serial: str | None = None, package: str = PACKAGE, data_dir: Path = Path("data"), delay: float = 1.2,
+                 ocr: bool = False, ocr_max_pages: int = 12, resume_here: bool = False, resume_up: bool = False):
+        self.ocr = ocr
+        self.resume_here = resume_here or resume_up
+        self.resume_up = resume_up
+        self.since: datetime | None = None
+        self.ocr_max_pages = ocr_max_pages
         devs = [d for d in adb_probe.devices() if d["state"] == "device"]
         if not devs:
             raise SourceError("연결된 기기가 없습니다 (USB 디버깅 허용 후 adb devices 확인)")
@@ -136,7 +163,14 @@ class AdbUiSource(Source):
         return adb_probe.adb(["shell", *args], self.serial)
 
     def _dump(self) -> list[Node]:
-        nodes = parse_nodes(adb_probe.screen_hierarchy(self.serial))
+        for attempt in range(3):
+            try:
+                nodes = parse_nodes(adb_probe.screen_hierarchy(self.serial))
+                break
+            except SourceError:
+                if attempt == 2:
+                    raise
+                time.sleep(1.5)
         pkgs = {n.package for n in nodes if n.package}
         if pkgs and self.pkg not in pkgs:
             raise SourceError(f"빌리진아이 화면이 아닙니다({', '.join(sorted(pkgs))}). 앱을 열어 둔 상태로 다시 실행하세요.")
@@ -158,7 +192,7 @@ class AdbUiSource(Source):
 
     @staticmethod
     def _is_detail(nodes: list[Node]) -> bool:
-        return any(n.rid == "txtv_contents" for n in nodes)
+        return any(n.rid in ("txtv_contents", "recycler_detail") for n in nodes)
 
     def _title(self, nodes: list[Node]) -> str:
         return next((n.text for n in nodes if n.rid == "txtv_topheader_title"), "")
@@ -191,26 +225,37 @@ class AdbUiSource(Source):
     # ---- Source 인터페이스 ----
     def list_posts(self, board: Board, limit: int) -> list[PostRef]:
         self._ensure_list(board)
-        nodes = self._scroll_top()
+        # resume_here: 맨 위로 가지 않고 지금 화면 위치부터 아래(오래된 글)로 읽는다.
+        nodes = self._dump() if self.resume_here else self._scroll_top()
         refs: list[PostRef] = []
         seen: set[str] = set()
         stale = 0
-        while len(refs) < limit and stale < 2:
+        reached_since = False
+        while len(refs) < limit and stale < 2 and not reached_since:
             added = 0
             for title, date_text in parse_list(nodes):
                 eid = make_external_id(board, title, date_text)
                 if eid in seen:
                     continue
                 seen.add(eid)
-                refs.append(PostRef(external_id=eid, title=title, published_at=parse_date(date_text), url=date_text))
+                dt = parse_date(date_text)
+                if self.since and dt and dt < self.since:
+                    reached_since = True
+                    continue
+                refs.append(PostRef(external_id=eid, title=title, published_at=dt, url=date_text))
                 added += 1
-            stale = stale + 1 if not added else 0
-            if len(refs) >= limit:
+            stale = stale + 1 if not (added or reached_since) else 0
+            if len(refs) >= limit or reached_since:
                 break
-            self._swipe(down=True)
+            self._swipe(down=not self.resume_up)
             nodes = self._dump()
         log.info("[%s] 화면에서 목록 %d건 읽음", board, len(refs[:limit]))
-        return refs[:limit]
+        refs = refs[:limit]
+        if self.resume_up:
+            # 위로 읽은 글을 오래된 순으로 처리하면 다음 글이 항상 바로 위에 있다.
+            return sorted(refs, key=lambda r: r.published_at or datetime.max)
+        # 목록 끝에서 시작하므로 오래된 글부터 처리하면 다음 글이 바로 위에 있어 탐색이 짧다.
+        return refs[::-1] if self.resume_here else refs
 
     def _find_and_open(self, board: Board, ref: PostRef) -> list[Node]:
         date_text = ref.url or ""
@@ -260,11 +305,75 @@ class AdbUiSource(Source):
         if published is None:
             raise SourceError("작성일을 읽지 못했습니다")
         content = d["content"]
-        if d["has_image"]:
-            log.info("[%s] '%s' 본문에 이미지가 포함됨(글자 추출은 OCR 필요)", board, d["title"][:30])
+        if d["has_image"] and self.ocr and board == "notice":
+            text = self._ocr_body(nodes)
+            if text:
+                content = (content + "\n\n" if content else "") + "[이미지 글자(OCR)]\n" + text
+            else:
+                log.warning("[%s] '%s' 이미지에서 글자를 읽지 못함", board, d["title"][:30])
+        elif d["has_image"]:
+            log.info("[%s] '%s' 본문에 이미지가 포함됨(OCR 꺼짐)", board, d["title"][:30])
         atts = [AttachmentRef(file_name=name) for name, _size in d["files"]]
+        comments = self._collect_comments(nodes) if board == "community" else []
         return Post(board=board, external_id=ref.external_id, title=d["title"], content=content, published_at=published,
-                    author=d["author"], category="일반", url=None, attachments=atts)
+                    author=d["author"], category="일반", url=None, attachments=atts, comments=comments)
+
+    def _collect_comments(self, nodes: list[Node]) -> list[Comment]:
+        """상세 화면을 끝까지 스크롤하며 댓글을 모은다(읽기 전용). 같은 댓글은 한 번만."""
+        found: dict[tuple, Comment] = {}
+        prev = None
+        for _ in range(60):
+            for c in parse_comments(nodes):
+                found.setdefault((c.author, c.written_at, c.content), c)
+            sig = [n.text for n in nodes if n.rid in ("txtv_reply_contents", "txtv_contents")] + [str(n.bounds) for n in nodes if n.rid == "ly_replylist_item"]
+            if sig == prev:
+                break
+            prev = sig
+            self._swipe(True)
+            nodes = self._dump()
+            if not self._is_detail(nodes):
+                break
+        return list(found.values())
+
+    def _ocr_body(self, nodes: list[Node]) -> str:
+        """상세 화면을 아래로 스크롤하며 본문 이미지 영역을 캡처해 OCR (읽기 전용)."""
+        from io import BytesIO
+
+        from PIL import Image
+
+        from ..ocr import OcrUnavailable, ocr_image
+
+        lines: list[str] = []
+        seen: set[str] = set()
+        prev = None
+        for _ in range(self.ocr_max_pages):
+            png = adb_probe.screencap(self.serial)
+            digest = hashlib.md5(png).hexdigest()
+            if digest == prev:
+                break
+            prev = digest
+            im = Image.open(BytesIO(png))
+            for n in nodes:
+                if not n.rid.startswith("imgv_contents"):
+                    continue
+                l, t, r, b = n.bounds
+                t, b = max(t, 120), min(b, im.height - 120)
+                if b - t < 60 or r - l < 100:
+                    continue
+                try:
+                    text = ocr_image(im.crop((max(l, 0), t, min(r, im.width), b)))
+                except OcrUnavailable as e:
+                    raise SourceError(f"OCR 사용 불가: {e}") from e
+                for ln in (x.strip() for x in text.splitlines()):
+                    key = re.sub(r"\s+", "", ln)
+                    if len(key) >= 2 and key not in seen:
+                        seen.add(key)
+                        lines.append(ln)
+            self._swipe(True)
+            nodes = self._dump()
+            if not self._is_detail(nodes):
+                break
+        return "\n".join(lines)
 
     def fetch_attachment(self, att: AttachmentRef, dest_dir: Path) -> Path:
         """상세 화면의 첨부 항목을 눌러 앱이 내려받은 파일을 가져온다 (사용자 기기 저장소에서 읽기)."""

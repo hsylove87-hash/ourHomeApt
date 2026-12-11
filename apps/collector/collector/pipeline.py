@@ -33,13 +33,17 @@ class Collector:
     def __init__(self, source: Source, sink: Sink, settings: Settings, *, sleep=time.sleep):
         self.source, self.sink, self.s, self._sleep = source, sink, settings, sleep
 
-    def run(self, board: Board, *, limit: int = 30, recheck_recent: int = 0, trigger: str = "manual") -> RunStats:
-        """신규 게시글만 수집. recheck_recent>0 이면 최근 N개 기존 글도 재확인(수정/누락 첨부 보완)."""
+    def run(self, board: Board, *, limit: int = 30, recheck_recent: int = 0, trigger: str = "manual", since=None) -> RunStats:
+        """신규 게시글만 수집. recheck_recent>0 이면 최근 N개 기존 글도 재확인(수정/누락 첨부 보완). since 이전 글은 수집하지 않음."""
         stats = RunStats()
+        if since is not None and hasattr(self.source, "since"):
+            self.source.since = since
         run_id = self.sink.start_run(self.source.name, board, trigger)
         error: str | None = None
         try:
             refs = with_retry(lambda: self.source.list_posts(board, limit), what=f"{board} 목록", retries=self.s.max_retries, base=self.s.retry_base_seconds, sleep=self._sleep)
+            if since is not None:
+                refs = [r for r in refs if r.published_at is None or r.published_at >= since]
             stats.listed = len(refs)
             known = self.sink.known_posts(board)
             recent_ids = {r.external_id for r in refs[:recheck_recent]}
@@ -85,6 +89,9 @@ class Collector:
             return
         else:
             post_id, outcome = self.sink.save_post(post, h, author_hash, None), "new"
+
+        if board == "community" and outcome != "same":
+            self.sink.save_comments(post_id, post.comments, self.s.author_salt)
 
         if board == "notice" and post.attachments:
             self._attachments(post, post_id, stats)

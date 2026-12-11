@@ -4,7 +4,9 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { issueTrend, sentimentShare } from "@/lib/mock";
+const TREND_COLORS = ["#2f6fed", "#14b8a6", "#f59e0b", "#a78bfa", "#ef4444"];
+export type TrendRow = { week: string; [issue: string]: string | number };
+export type SentimentSlice = { name: string; value: number; color: string };
 
 const axis = { fontSize: 12, fill: "#94a3b8" };
 const eok = (v: number) => `${(v / 10000).toFixed(1)}억`;
@@ -61,25 +63,24 @@ export function VolumeBarChart({ data }: { data: VolumePoint[] }) {
   );
 }
 
-export function IssueTrendChart() {
+export function IssueTrendChart({ data, keys }: { data: TrendRow[]; keys: string[] }) {
   return (
     <ResponsiveContainer width="100%" height={260}>
-      <BarChart data={issueTrend} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+      <BarChart data={data} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
         <CartesianGrid stroke="#eef2f7" vertical={false} />
         <XAxis dataKey="week" tick={axis} tickLine={false} axisLine={false} />
         <YAxis tick={axis} tickLine={false} axisLine={false} />
         <Tooltip />
         <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="주차" stackId="a" fill="#2f6fed" />
-        <Bar dataKey="관리비" stackId="a" fill="#14b8a6" />
-        <Bar dataKey="시설" stackId="a" fill="#f59e0b" />
-        <Bar dataKey="안전" stackId="a" fill="#a78bfa" radius={[6, 6, 0, 0]} />
+        {keys.map((k, idx) => (
+          <Bar key={k} dataKey={k} stackId="a" fill={TREND_COLORS[idx % TREND_COLORS.length]} radius={idx === keys.length - 1 ? [6, 6, 0, 0] : undefined} />
+        ))}
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-export function SentimentDonut() {
+export function SentimentDonut({ data: sentimentShare }: { data: SentimentSlice[] }) {
   return (
     <div className="flex items-center gap-4">
       <div className="h-40 w-40 shrink-0">

@@ -29,6 +29,15 @@ class AttachmentRef:
 
 
 @dataclass
+class Comment:
+    content: str
+    author: str | None = None
+    written_at: datetime | None = None
+    is_reply: bool = False
+    is_author: bool = False
+
+
+@dataclass
 class Post:
     board: Board
     external_id: str
@@ -39,6 +48,7 @@ class Post:
     category: str = "일반"
     url: str | None = None
     attachments: list[AttachmentRef] = field(default_factory=list)
+    comments: list[Comment] = field(default_factory=list)
 
 
 def normalize_text(s: str) -> str:
@@ -51,7 +61,10 @@ def normalize_text(s: str) -> str:
 
 def content_hash(post: Post) -> str:
     """제목+본문+작성일 기준. 같은 글을 다시 읽어도 항상 같은 해시가 나온다."""
-    raw = "\x1f".join([post.board, normalize_text(post.title), normalize_text(post.content), post.published_at.date().isoformat()])
+    parts = [post.board, normalize_text(post.title), normalize_text(post.content), post.published_at.date().isoformat()]
+    if post.comments:  # 댓글이 늘면 해시가 바뀌어 갱신 대상이 된다
+        parts.append("\x1e".join(f"{c.author}|{c.written_at}|{normalize_text(c.content)}" for c in post.comments))
+    raw = "\x1f".join(parts)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

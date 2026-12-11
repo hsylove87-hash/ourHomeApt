@@ -9,7 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from ..config import Settings
-from ..models import Board, Post
+from ..models import Board, Post, hash_author
 from ..retry import PermanentError, with_retry
 from .base import AttachmentRecord, RunStats, Sink
 
@@ -79,6 +79,14 @@ class SupabaseSink(Sink):
             self._rest("PATCH", TABLE[post.board], params={"id": f"eq.{existing_id}"}, json=row)
             return existing_id
         return self._rest("POST", TABLE[post.board], json=row, prefer="return=representation")[0]["id"]
+
+    def save_comments(self, post_id, comments, salt):
+        self._rest("DELETE", "community_comments", params={"post_id": f"eq.{post_id}"})
+        rows = [{"post_id": post_id, "position": i, "author_hash": hash_author(c.author, salt), "is_author": c.is_author,
+                 "is_reply": c.is_reply, "content": c.content, "written_at": c.written_at.isoformat() if c.written_at else None}
+                for i, c in enumerate(comments)]
+        if rows:
+            self._rest("POST", "community_comments", json=rows)
 
     # --- 첨부 ---
     def attachments_of(self, notice_id):
