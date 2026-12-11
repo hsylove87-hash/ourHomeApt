@@ -9,7 +9,12 @@ from pathlib import Path
 def load_dotenv(path: Path) -> None:
     if not path.is_file():
         return
-    for line in path.read_text(encoding="utf-8").splitlines():
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:  # 메모장 등에서 CP949 로 저장된 경우
+        text = raw.decode("cp949", errors="replace")
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -27,6 +32,7 @@ class Settings:
     max_retries: int = 3
     retry_base_seconds: float = 1.0
     max_attachment_mb: int = 20
+    collect_attachments: bool = True
     request_delay_seconds: float = 1.0  # 서버 부담을 줄이기 위한 요청 간 지연
 
     @classmethod
@@ -41,5 +47,6 @@ class Settings:
             max_retries=int(os.getenv("COLLECTOR_MAX_RETRIES", "3")),
             retry_base_seconds=float(os.getenv("COLLECTOR_RETRY_BASE_SECONDS", "1")),
             max_attachment_mb=int(os.getenv("MAX_UPLOAD_MB", "20")),
+            collect_attachments=os.getenv("COLLECT_ATTACHMENTS", "0") == "1",
             request_delay_seconds=float(os.getenv("COLLECTOR_REQUEST_DELAY", "1")),
         )

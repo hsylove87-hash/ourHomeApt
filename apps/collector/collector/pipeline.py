@@ -68,6 +68,10 @@ class Collector:
     def _process(self, board: Board, ref: PostRef, existing: dict | None, stats: RunStats) -> None:
         post = with_retry(lambda: self.source.get_post(board, ref), what=f"{board} 상세 {ref.external_id}", retries=self.s.max_retries, base=self.s.retry_base_seconds, sleep=self._sleep)
         post.title, post.content = normalize_text(post.title), normalize_text(post.content)
+        if not self.s.collect_attachments and post.attachments:  # 첨부는 내려받지 않고 이름만 본문에 남긴다
+            names = ", ".join(a.file_name for a in post.attachments)
+            post.content = f"{post.content}\n\n[첨부파일(미수집): {names}]"
+            post.attachments = []
         h = content_hash(post)
         author_hash = hash_author(post.author, self.s.author_salt) if board == "community" else None
 
