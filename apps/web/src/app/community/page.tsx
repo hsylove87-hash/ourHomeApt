@@ -12,7 +12,7 @@ export default async function CommunityPage() {
   const pos = stats?.sentiment.find((s) => s.name === "긍정")?.value ?? 0;
   return (
     <div className="space-y-6">
-      <PageTitle title="도란도란 이슈 분석" desc="입주민 커뮤니티 글을 AI가 모아 핵심 이슈와 분위기를 정리했어요." sample={sample} />
+      <PageTitle eyebrow="COMMUNITY · 도란도란" title="도란도란 이슈 분석" desc="입주민 커뮤니티 글을 AI가 모아 핵심 이슈와 분위기를 정리했어요." sample={sample} />
 
       {stats && top && (
         <section className="card border-brand-200 bg-brand-50/60 p-5">

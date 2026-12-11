@@ -8,8 +8,8 @@ import {
   type MonthlyMode, type Tx, type TxType,
 } from "@/lib/realestate";
 
-const COLORS = ["#2f6fed", "#14b8a6", "#f59e0b", "#a855f7", "#ef4444", "#64748b"];
-const axis = { fontSize: 12, fill: "#94a3b8" };
+const COLORS = ["#2f7a5b", "#d9622b", "#c9a227", "#4b6a88", "#8b4a6b", "#7a7467"];
+const axis = { fontSize: 12, fill: "#a39c8c" };
 const PERIODS = [{ l: "3개월", v: 3 }, { l: "6개월", v: 6 }, { l: "12개월", v: 12 }, { l: "전체", v: 0 }];
 const unit = (type: TxType, mode: MonthlyMode) => (type === "monthly" && mode === "rent" ? "월세(만원)" : type === "monthly" ? "보증금" : TYPE_LABEL[type]);
 
@@ -123,7 +123,7 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
         {series.length ? (
           <ResponsiveContainer width="100%" height={300}>
             <LineChart data={series} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
-              <CartesianGrid stroke="#eef2f7" vertical={false} />
+              <CartesianGrid stroke="#ece7dc" vertical={false} />
               <XAxis dataKey="month" tick={axis} tickLine={false} axisLine={false} />
               <YAxis tick={axis} tickLine={false} axisLine={false} domain={["auto", "auto"]} tickFormatter={(v) => (v >= 10000 ? `${(v / 10000).toFixed(1)}억` : String(v))} />
               <Tooltip formatter={(v: number) => fmtMan(v)} />
@@ -140,11 +140,11 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
         {cmp.some((c) => c.avg != null) ? (
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={cmp.map((c) => ({ name: `${c.area}㎡`, 평균: c.avg }))} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
-              <CartesianGrid stroke="#eef2f7" vertical={false} />
+              <CartesianGrid stroke="#ece7dc" vertical={false} />
               <XAxis dataKey="name" tick={axis} tickLine={false} axisLine={false} />
               <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={(v) => (v >= 10000 ? `${(v / 10000).toFixed(1)}억` : String(v))} />
               <Tooltip formatter={(v: number) => fmtMan(v)} />
-              <Bar dataKey="평균" name="평균 실거래가" fill="#2f6fed" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="평균" name="평균 실거래가" fill="#2f7a5b" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         ) : <Empty>비교할 데이터가 없습니다.</Empty>}

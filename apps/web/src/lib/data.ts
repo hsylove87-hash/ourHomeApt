@@ -190,9 +190,9 @@ export async function getCommunityStats() {
   const cnt = (s: string) => data.filter((p) => p.sentiment === s).length;
   const pct = (n: number) => Math.round((n / total) * 100);
   const sentiment = [
-    { name: "긍정", value: pct(cnt("긍정")), color: "#14b8a6" },
-    { name: "중립", value: pct(cnt("중립")), color: "#94a3b8" },
-    { name: "부정", value: pct(cnt("부정")), color: "#f59e0b" },
+    { name: "긍정", value: pct(cnt("긍정")), color: "#2f7a5b" },
+    { name: "중립", value: pct(cnt("중립")), color: "#a39c8c" },
+    { name: "부정", value: pct(cnt("부정")), color: "#d9622b" },
   ];
   return { trend, keys, sentiment, ranked: ranked.slice(0, 6), total };
 }

@@ -25,9 +25,9 @@ export const issueTrend = [
 ];
 
 export const sentimentShare = [
-  { name: "긍정", value: 38, color: "#2f6fed" },
-  { name: "중립", value: 34, color: "#94a3b8" },
-  { name: "부정", value: 28, color: "#f97316" },
+  { name: "긍정", value: 38, color: "#2f7a5b" },
+  { name: "중립", value: 34, color: "#a39c8c" },
+  { name: "부정", value: 28, color: "#d9622b" },
 ];
 
 export const keywords = [

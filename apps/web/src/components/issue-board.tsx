@@ -5,8 +5,8 @@ import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, ZAxis, Toolti
 import { TrendingUp } from "lucide-react";
 import type { CommunityBoard } from "@/lib/data";
 
-const COLORS = ["#2f6fed", "#14b8a6", "#f59e0b", "#a78bfa", "#ef4444", "#10b981", "#ec4899", "#64748b", "#0ea5e9", "#84cc16", "#f97316"];
-const SENT_STYLE: Record<string, string> = { 긍정: "bg-teal-50 text-teal-700", 중립: "bg-slate-100 text-slate-600", 부정: "bg-amber-50 text-amber-700" };
+const COLORS = ["#2f7a5b", "#d9622b", "#c9a227", "#4b6a88", "#8b4a6b", "#58927a", "#b8860b", "#7a7467", "#3f8fa8", "#8a9a3c", "#d9622b"];
+const SENT_STYLE: Record<string, string> = { 긍정: "bg-brand-50 text-brand-700", 중립: "bg-slate-100 text-slate-600", 부정: "bg-ember-50 text-ember-700" };
 
 export function IssueBoard({ board }: { board: CommunityBoard }) {
   const [period, setPeriod] = useState<"7" | "30">("30");
@@ -69,7 +69,7 @@ export function IssueBoard({ board }: { board: CommunityBoard }) {
                         key={p.name}
                         fill={colorOf.get(p.name)}
                         fillOpacity={selected?.name === p.name ? 0.95 : 0.65}
-                        stroke={selected?.name === p.name ? "#0f172a" : "none"}
+                        stroke={selected?.name === p.name ? "#1b1a16" : "none"}
                         strokeWidth={2}
                       />
                     ))}

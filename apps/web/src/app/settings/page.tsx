@@ -13,7 +13,7 @@ export default async function SettingsPage() {
   const status = profile?.role === "admin" ? "관리자" : profile?.verified ? "입주민 인증 완료" : "인증 대기";
   return (
     <div className="space-y-6">
-      <PageTitle title="설정" desc="프로필과 알림을 관리하세요. (알림 설정은 UI 미리보기)" />
+      <PageTitle eyebrow="SETTINGS" title="설정" desc="프로필과 알림을 관리하세요. (알림 설정은 UI 미리보기)" />
       <SectionCard title="내 정보">
         <dl className="grid gap-4 text-sm sm:grid-cols-4">
           {[["이메일", email ?? "-"], ["단지", "광명자이더샵포레나"], ["동·호수", loc], ["인증 상태", status]]          .map(([k, v]) => (            <div key={k}>

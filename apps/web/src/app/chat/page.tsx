@@ -82,8 +82,8 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] min-h-[480px] flex-col">
-      <PageTitle title="아파트 소식 AI" desc="공지사항과 문서를 바탕으로 궁금한 점에 답해 드려요." />
+    <div className="flex h-[calc(100dvh-13rem)] min-h-[420px] lg:h-[calc(100dvh-8.5rem)] flex-col">
+      <PageTitle eyebrow="NEWS · AI 챗봇" title="아파트 소식 AI" desc="공지사항과 문서를 바탕으로 궁금한 점에 답해 드려요." />
 
       <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">

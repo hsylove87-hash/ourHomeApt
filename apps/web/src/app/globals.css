@@ -7,15 +7,25 @@
     -webkit-font-smoothing: antialiased;
   }
   body {
-    @apply bg-slate-50 text-slate-800;
+    @apply bg-paper text-slate-800;
+    font-feature-settings: "tnum" 1;
+  }
+  ::selection {
+    @apply bg-brand-200;
   }
 }
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-slate-200 bg-white shadow-card;
+    @apply rounded-2xl border border-slate-200 bg-[#fffdf9] shadow-card;
   }
   .chip {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+    @apply inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold;
+  }
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.14em] text-brand-600;
+  }
+  .display {
+    @apply font-serif font-bold tracking-tight text-slate-900;
   }
 }

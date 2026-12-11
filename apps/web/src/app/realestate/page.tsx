@@ -19,7 +19,7 @@ export default async function RealEstatePage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="부동산 시세 분석" desc="광명자이더샵포레나 · 국토교통부 실거래가 기반" />
+      <PageTitle eyebrow="MARKET · 실거래가" title="부동산 시세 분석" desc="광명자이더샵포레나 · 국토교통부 실거래가 기반" />
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">데이터를 불러오지 못했습니다: {error.message}</p>}
       <Dashboard txs={txs} collectedAt={collectedAt} />
     </div>
