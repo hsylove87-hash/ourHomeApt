@@ -292,6 +292,18 @@ await ok("collection_runs: 입주민 조회 불가 / 관리자 조회 가능", a
   await as("authenticated", ADMIN, async () => eq((await q(`select count(*)::int c from public.collection_runs`)).rows[0].c, 1));
 });
 
+console.log("# 사용량 조회 (migration 09)");
+await ok("storage_usage: service_role 만 실행 가능", async () => {
+  await as("service_role", null, async () => {
+    await q(`insert into public.notices (title,content,published_at,content_hash) values ('[TEST] u','본문','2026-12-10','h-usage')`);
+    const r = (await q(`select * from public.storage_usage()`)).rows[0];
+    eq(Number(r.live_bytes) > 0, true);
+    eq(Number(r.storage_bytes), 0);
+    await q(`delete from public.notices where content_hash='h-usage'`);
+  });
+  await as("authenticated", ADMIN, () => fails(q(`select * from public.storage_usage()`), /permission denied/));
+});
+
 console.log(`\n결과: ${passed} 통과, ${failures.length} 실패`);
 if (failures.length) {
   console.log(failures.map((f) => ` - ${f}`).join("\n"));
