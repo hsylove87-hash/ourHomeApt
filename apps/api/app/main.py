@@ -47,8 +47,8 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None,
     app = FastAPI(title="우리 아파트 AI API", version="0.1.0")
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_methods=["*"], allow_headers=["*"], expose_headers=["Retry-After"])
 
-    def user(authorization: str | None = Header(default=None)) -> dict:
-        return authenticate(s, store, authorization)
+    def user(authorization: str | None = Header(default=None), x_geo_pass: str | None = Header(default=None)) -> dict:
+        return authenticate(s, store, authorization, x_geo_pass)
 
     def quota_http(e: QuotaExceeded) -> HTTPException:
         if e.daily:
@@ -62,10 +62,11 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None,
 
     @app.post("/api/v1/chat")
     def chat(body: ChatIn, u: dict = Depends(user)):
-        wait = limiter.check(u["id"])
+        wait = limiter.check(u.get("key") or u["id"])
         if wait:
             raise HTTPException(429, MSG_MINUTE.format(sec=int(wait)), headers={"Retry-After": str(int(wait))})
-        check_daily(s, store, u["id"])
+        if u["id"]:
+            check_daily(s, store, u["id"])
         try:
             return engine.answer(body.question, [t.model_dump() for t in body.history], u["id"])
         except QuotaExceeded as e:
@@ -83,7 +84,7 @@ def create_app(settings: Settings | None = None, *, store: Store | None = None,
 
     @app.get("/api/v1/notices/{notice_id}/summary")
     def summary(notice_id: str, u: dict = Depends(user)):
-        wait = limiter.check(u["id"])
+        wait = limiter.check(u.get("key") or u["id"])
         if wait:
             raise HTTPException(429, MSG_MINUTE.format(sec=int(wait)))
         try:

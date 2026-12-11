@@ -1,11 +1,13 @@
+import { hasAccess } from "@/lib/supabase/data-client";
 import Link from "next/link";
 import { Megaphone } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/data-client";
 import { PageTitle } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function NoticesPage() {
+  if (!hasAccess()) return null;
   const supabase = createClient();
   const { data, error } = await supabase
     .from("notices").select("id,title,headline,brief,category,published_at")

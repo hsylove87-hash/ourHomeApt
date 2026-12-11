@@ -1,6 +1,8 @@
 """인증·사용량 제한."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
@@ -37,9 +39,22 @@ def bearer(header: str | None) -> str | None:
     return None
 
 
-def authenticate(s: Settings, store: Store, authorization: str | None) -> dict:
-    """{id, role, verified}. 로그인/승인 여부를 확인한다."""
+def verify_geo_pass(secret: str, token: str | None) -> bool:
+    """웹(Next.js)이 단지 내부 확인 후 발급한 출입증(`만료.HMAC`)을 검증한다. 비밀키가 없으면 항상 거부."""
+    if not token or len(secret) < 16 or "." not in token:
+        return False
+    exp, _, sig = token.partition(".")
+    if not exp.isdigit() or int(exp) < time.time():
+        return False
+    want = hmac.new(secret.encode(), f"geo:{exp}".encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, want)
+
+
+def authenticate(s: Settings, store: Store, authorization: str | None, geo_pass: str | None = None) -> dict:
+    """{id, role, verified}. 로그인/승인 여부를 확인한다. 로그인이 없으면 유효한 위치 출입증을 허용한다."""
     token = bearer(authorization)
+    if not token and verify_geo_pass(s.geo_pass_secret, geo_pass):
+        return {"id": None, "role": "geo", "verified": False, "key": "geo:" + (geo_pass or "")[-16:]}
     if not token:
         raise HTTPException(401, "로그인이 필요합니다.")
     user = store.get_user(token)

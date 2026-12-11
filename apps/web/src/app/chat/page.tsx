@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, Bot, Clock, ExternalLink, FileText, SendHorizonal } from "lucide-react";
 import { PageTitle } from "@/components/ui";
 import { createClient } from "@/lib/supabase/client";
+import { useGeoPass } from "@/components/LocationGate";
 
 type Source = { id: string; title: string; published_at: string; source_url: string | null; stale: boolean; snippet: string };
 type Msg = {
@@ -25,6 +26,7 @@ const greeting: Msg = {
 };
 
 export default function ChatPage() {
+  const geoPass = useGeoPass();
   const [messages, setMessages] = useState<Msg[]>([greeting]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
@@ -55,13 +57,13 @@ export default function ChatPage() {
     try {
       const { data } = await createClient().auth.getSession();
       const token = data.session?.access_token;
-      if (!token) {
-        add({ role: "assistant", content: "로그인이 필요합니다. 로그인 후 다시 시도해 주세요.", error: true });
+      if (!token && !geoPass) {
+        add({ role: "assistant", content: "위치 확인이 필요합니다. 새로고침 후 다시 시도해 주세요.", error: true });
         return;
       }
       const res = await fetch(`${API}/api/v1/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : { "X-Geo-Pass": geoPass! }) },
         body: JSON.stringify({ question: text, history }),
       });
       const body = await res.json().catch(() => ({}));

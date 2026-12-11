@@ -1,3 +1,4 @@
+import { hasAccess } from "@/lib/supabase/data-client";
 import { PageTitle, SectionCard, SentimentChip } from "@/components/ui";
 import { IssueTrendChart, SentimentDonut } from "@/components/charts";
 import { IssueBoard } from "@/components/issue-board";
@@ -5,6 +6,7 @@ import { getCommunityBoard, getCommunityStats, getIssues } from "@/lib/data";
 import { Sparkles } from "lucide-react";
 
 export default async function CommunityPage() {
+  if (!hasAccess()) return null;
   const [{ sample }, stats, board] = await Promise.all([getIssues(), getCommunityStats(), getCommunityBoard()]);
   const top = stats?.ranked[0];
   const max = top?.[1] ?? 1;

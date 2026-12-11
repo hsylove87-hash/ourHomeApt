@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/data-client";
 import {
   issues as mockIssues, notices as mockNotices, type Issue, type Notice, type Trade,
 } from "@/lib/mock";
@@ -62,6 +62,33 @@ export async function getIssues() {
 }
 
 const WORK_RE = /작업|공사|점검|소독|방역|단수|정전|세척|교체|보수|청소|도장|누수|저수조/;
+
+export type HeaderInfo = {
+  work: { count: number; id: string; title: string } | null;
+  updatedAt: string | null;
+};
+
+// 상단 바: 이번 주 작업·점검 공지 배지 + 데이터 마지막 갱신 시각
+export async function getHeaderInfo(): Promise<HeaderInfo> {
+  const supabase = createClient();
+  const monday = new Date();
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+
+  const [recent, lastN, lastP] = await Promise.all([
+    supabase.from("notices").select("id,title,headline,published_at")
+      .gte("published_at", monday.toISOString()).order("published_at", { ascending: false }).limit(50),
+    supabase.from("notices").select("collected_at").order("collected_at", { ascending: false }).limit(1),
+    supabase.from("community_posts").select("collected_at").order("collected_at", { ascending: false }).limit(1),
+  ]);
+  const works = (recent.data ?? []).filter((n) => WORK_RE.test(n.headline || n.title));
+  const stamps = [lastN.data?.[0]?.collected_at, lastP.data?.[0]?.collected_at].filter(Boolean) as string[];
+  const updatedAt = stamps.length ? stamps.sort().at(-1)! : null;
+  return {
+    work: works.length ? { count: works.length, id: works[0].id, title: works[0].headline || works[0].title } : null,
+    updatedAt,
+  };
+}
 
 // 메인 브리핑: 이번 주 작업공고(없으면 최근 공지) + 최근 7일 커뮤니티 키워드·최다 이슈
 export async function getBriefing() {

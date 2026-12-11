@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Shell from "@/components/Shell";
-import { getProfile } from "@/lib/data";
+import LocationGate from "@/components/LocationGate";
+import { getProfile, getHeaderInfo } from "@/lib/data";
+import { hasGeoPass } from "@/lib/geopass";
+import { headers } from "next/headers";
 
 export const metadata: Metadata = {
   title: "우리 아파트 AI",
@@ -14,6 +17,10 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { email, profile } = await getProfile();
   const user = email ? { email, name: profile?.display_name ?? email, verified: !!profile?.verified } : null;
+  const bypass = !!user && (profile?.verified === true || profile?.role === "admin");
+  // 서버에서 접근 허용 여부를 판단해, 허용 전에는 페이지 콘텐츠를 응답에 포함하지 않는다.
+  const allowed = bypass || (headers().get("x-pathname") ?? "").startsWith("/login") || hasGeoPass();
+  const info = allowed ? await getHeaderInfo() : null;
   return (
     <html lang="ko">
       <head>
@@ -29,7 +36,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body className="font-sans">
-        <Shell user={user}>{children}</Shell>
+        <LocationGate bypass={bypass} allowed={allowed}>
+          {allowed ? <Shell user={user} info={info}>{children}</Shell> : null}
+        </LocationGate>
       </body>
     </html>
   );

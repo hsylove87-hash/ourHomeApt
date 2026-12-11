@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Building2, Home, MessageSquareText, Users, TrendingUp, Settings, Bell, LogOut } from "lucide-react";
+import { Building2, Home, MessageSquareText, Users, TrendingUp, Settings, User, LogOut, Wrench, CalendarCheck, RefreshCw } from "lucide-react";
 import { APT_NAME } from "@/lib/mock";
 import { createClient } from "@/lib/supabase/client";
+import type { HeaderInfo } from "@/lib/data";
 
 const nav = [
   { href: "/", label: "홈", short: "홈", icon: Home },
@@ -25,6 +26,37 @@ function Today({ className = "" }: { className?: string }) {
   return <span suppressHydrationWarning className={className}>{text}</span>;
 }
 
+function WeekBadge({ work }: { work: HeaderInfo["work"] }) {
+  if (!work) {
+    return (
+      <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-500 md:inline-flex">
+        <CalendarCheck className="h-3.5 w-3.5" /> 이번 주 작업 공지 없음
+      </span>
+    );
+  }
+  return (
+    <Link href={`/notices/${work.id}`} title={work.title} className="inline-flex min-w-0 max-w-[11rem] items-center gap-1.5 rounded-full bg-ember-50 px-2.5 py-1 text-xs font-semibold text-ember-700 ring-1 ring-ember-100 hover:bg-ember-100 sm:max-w-[16rem]">
+      <Wrench className="h-3.5 w-3.5 shrink-0" />
+      <span className="shrink-0">이번 주 작업 {work.count}건</span>
+      <span className="hidden truncate font-normal xl:inline">· {work.title}</span>
+    </Link>
+  );
+}
+
+function Updated({ at }: { at: string | null }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!at) return;
+    setText(new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(at)));
+  }, [at]);
+  if (!text) return null;
+  return (
+    <span title="데이터 마지막 갱신" className="hidden shrink-0 items-center gap-1 text-[11px] text-slate-400 md:inline-flex">
+      <RefreshCw className="h-3 w-3" /> {text} 갱신
+    </span>
+  );
+}
+
 function Brand({ light = false }: { light?: boolean }) {
   return (
     <Link href="/" className="flex items-center gap-2.5">
@@ -39,9 +71,11 @@ function Brand({ light = false }: { light?: boolean }) {
 export default function Shell({
   children,
   user,
+  info,
 }: {
   children: React.ReactNode;
   user: { email: string | null; name: string; verified: boolean } | null;
+  info: HeaderInfo | null;
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -53,7 +87,6 @@ export default function Shell({
     router.replace("/login");
     router.refresh();
   }
-  const initial = (user?.name || user?.email || "입").slice(0, 1).toUpperCase();
 
   return (
     <div className="min-h-screen lg:flex">
@@ -96,13 +129,14 @@ export default function Shell({
             <div className="truncate font-serif text-[17px] font-bold text-slate-900">{APT_NAME}</div>
             <Today className="text-xs text-slate-500" />
           </div>
-          <div className="ml-auto flex items-center gap-1.5">
-            <Today className="mr-2 hidden text-xs text-slate-500 sm:inline lg:hidden" />
-            <button aria-label="알림" className="relative rounded-full p-2 text-slate-500 hover:bg-slate-100">
-              <Bell className="h-5 w-5" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-ember-500" />
-            </button>
-            <div title={user?.email ?? ""} className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-700 text-xs font-bold text-white">{initial}</div>
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <Today className="hidden text-xs text-slate-500 sm:inline lg:hidden" />
+            <WeekBadge work={info?.work ?? null} />
+            <Updated at={info?.updatedAt ?? null} />
+            <div className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-brand-100 pl-1.5 pr-2.5 text-xs font-bold text-brand-700" title="입주민">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white"><User className="h-3 w-3" /></span>
+              <span className="hidden sm:inline">입주민</span>
+            </div>
             <button aria-label="로그아웃" title="로그아웃" onClick={logout} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
               <LogOut className="h-5 w-5" />
             </button>

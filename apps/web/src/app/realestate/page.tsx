@@ -1,11 +1,13 @@
+import { hasAccess } from "@/lib/supabase/data-client";
 import { PageTitle } from "@/components/ui";
 import { Dashboard } from "@/components/realestate-dashboard";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/data-client";
 import { groupAreaTypes, type Tx } from "@/lib/realestate";
 
 export const dynamic = "force-dynamic";
 
 export default async function RealEstatePage() {
+  if (!hasAccess()) return null;
   const supabase = createClient();
   const { data, error } = await supabase
     .from("real_estate_transactions")

@@ -55,6 +55,7 @@ class Settings:
     daily_chat_limit: int = 0  # 0 = 사용자별 일일 한도 없음
     require_verified: bool = True
     internal_api_token: str = ""
+    geo_pass_secret: str = ""
 
     @classmethod
     def from_env(cls, env_file: str | Path | None = None) -> "Settings":
@@ -85,4 +86,5 @@ class Settings:
             daily_chat_limit=int(g("DAILY_CHAT_LIMIT_PER_USER", "0")),
             require_verified=g("REQUIRE_VERIFIED", "1") == "1",
             internal_api_token=g("INTERNAL_API_TOKEN", ""),
+            geo_pass_secret=g("GEO_PASS_SECRET", ""),
         )
