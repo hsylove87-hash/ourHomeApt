@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import argparse
 import json
@@ -31,9 +31,23 @@ def cmd_run(args, settings: Settings, trigger="manual") -> int:
         for b in _boards(args.board):
             st = c.run(b, limit=args.limit, recheck_recent=args.recheck, trigger=trigger)
             bad += 1 if st.failed else 0
+        if not args.dry_run:
+            _auto_prune(sink)
         return 1 if bad else 0
     finally:
         source.close()
+
+
+def _auto_prune(sink) -> None:
+    import logging
+    import os
+    from .retention import prune
+    try:
+        res = prune(sink, int(os.getenv("MAX_LIVE_DB_MB", "350")), int(os.getenv("MAX_STORAGE_MB", "800")))
+        if any(res["deleted"].values()):
+            logging.getLogger("retention").warning("용량 한도 초과로 오래된 글 삭제: %s", res["deleted"])
+    except Exception as e:  # noqa: BLE001 용량 점검 실패가 수집 결과를 막지 않도록
+        logging.getLogger("retention").warning("용량 점검 건너뜀: %s", e)
 
 
 def cmd_watch(args, settings: Settings) -> int:
@@ -88,6 +102,22 @@ def cmd_history(args, settings: Settings) -> int:
     return 0
 
 
+def cmd_usage(args, settings: Settings) -> int:
+    import os
+    from .retention import MB, prune
+    from .sinks.supabase import SupabaseSink
+    max_live = int(os.getenv("MAX_LIVE_DB_MB", "350"))
+    max_storage = int(os.getenv("MAX_STORAGE_MB", "800"))
+    res = prune(SupabaseSink(settings), max_live, max_storage, dry_run=not args.prune)
+    u = res["usage"]
+    print(f"DB 실제 {u.physical_db / MB:.1f}MB (무료 500MB) · 데이터 추정 {u.live / MB:.1f}MB (한도 {max_live}MB) · 스토리지 {u.storage / MB:.1f}MB (무료 1GB, 한도 {max_storage}MB)")
+    if args.prune:
+        print(f"삭제: 커뮤니티 {res['deleted']['community']}건 · 공지 {res['deleted']['notice']}건")
+    elif res["over"]:
+        print("→ 한도 초과. 오래된 글부터 정리하려면 --prune 을 붙여 실행하세요.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="collector", description="우리 아파트 AI 수집기")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -95,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def common(sp):
         sp.add_argument("--board", choices=["notice", "community", "all"], default="all")
-        sp.add_argument("--source", choices=["fixture", "http_api", "appium"], default="fixture")
+        sp.add_argument("--source", choices=["fixture", "http_api", "appium", "adb_ui"], default="fixture")
         sp.add_argument("--root", default=".", help="fixtures/ 및 설정 파일이 있는 폴더")
         sp.add_argument("--limit", type=int, default=30)
         sp.add_argument("--recheck", type=int, default=0, help="최근 N개 기존 글 재확인(수정/첨부 보완)")
@@ -106,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("extract", help="첨부 파일 하나의 텍스트 추출 테스트"); e.add_argument("file"); e.add_argument("--chars", type=int, default=1000); e.set_defaults(fn=cmd_extract)
     a = sub.add_parser("probe", help="ADB 로 앱 구조 점검(읽기 전용)"); a.add_argument("--keyword", help="패키지명 검색어"); a.add_argument("--package"); a.add_argument("--screen", action="store_true", help="현재 화면 UI 계층 분석"); a.add_argument("--save"); a.set_defaults(fn=cmd_probe)
     h = sub.add_parser("history", help="최근 수집 이력"); h.add_argument("-n", type=int, default=10); h.set_defaults(fn=cmd_history)
+
+    u = sub.add_parser("usage", help="DB/스토리지 사용량 확인 (--prune: 한도 초과 시 오래된 글부터 삭제)"); u.add_argument("--prune", action="store_true"); u.set_defaults(fn=cmd_usage)
 
     args = p.parse_args(argv)
     settings = Settings.from_env()
