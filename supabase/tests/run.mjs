@@ -272,6 +272,26 @@ await as("service_role", null, async () => {
   });
 });
 
+console.log("# 수집기 스키마 (migration 08)");
+await as("service_role", null, async () => {
+  await ok("external_id 중복 차단 / 첨부 기본 상태 pending", async () => {
+    const id = (await q(`insert into public.notices (title,published_at,content_hash,external_id) values ('[TEST] ext','2026-12-10','h-ext1','n-1') returning id`)).rows[0].id;
+    await fails(q(`insert into public.notices (title,published_at,content_hash,external_id) values ('x','2026-12-10','h-ext2','n-1')`), /duplicate key/);
+    const a = (await q(`insert into public.notice_attachments (notice_id,file_name,storage_path) values ($1,'a.hwp','notices/ext/a.hwp') returning extraction_status`, [id])).rows[0];
+    eq(a.extraction_status, "pending");
+    await fails(q(`update public.notice_attachments set extraction_status='weird'`), /check constraint/);
+    await q(`delete from public.notices where id=$1`, [id]);
+  });
+  await ok("collection_runs: service_role 기록 가능", async () => {
+    await q(`insert into public.collection_runs (source,board) values ('fixture','notice')`);
+    eq((await q(`select count(*)::int c from public.collection_runs`)).rows[0].c, 1);
+  });
+});
+await ok("collection_runs: 입주민 조회 불가 / 관리자 조회 가능", async () => {
+  await as("authenticated", RES, async () => eq((await q(`select count(*)::int c from public.collection_runs`)).rows[0].c, 0));
+  await as("authenticated", ADMIN, async () => eq((await q(`select count(*)::int c from public.collection_runs`)).rows[0].c, 1));
+});
+
 console.log(`\n결과: ${passed} 통과, ${failures.length} 실패`);
 if (failures.length) {
   console.log(failures.map((f) => ` - ${f}`).join("\n"));
