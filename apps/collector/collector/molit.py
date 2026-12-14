@@ -1,6 +1,6 @@
 """국토교통부 아파트 실거래가 수집 (공공데이터포털 OpenAPI, 무료).
 
-- 매매: 아파트 매매 실거래가 상세 / 전월세: 아파트 전월세 실거래가
+- 매매: 아파트 매매 실거래가 상세 / 전월세: 아파트 전월세 실거래가 / 분양권전매: 아파트 분양권전매 실거래가
 - 대상 단지 필터: 법정동코드(시군구 5자리) + 단지명 키워드(+ 선택: 법정동명, 지번)
 - 해제(취소)된 거래는 저장하지 않으며, 월 단위로 '삭제 후 재삽입'해 이후 해제 건도 반영한다.
 - 수집한 값만 저장한다 (보간/추정 없음). 가격 단위는 만원.
@@ -22,6 +22,7 @@ log = logging.getLogger("collector.molit")
 
 SALE_URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
 RENT_URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent"
+PRESALE_URL = "https://apis.data.go.kr/1613000/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade"
 SOURCE = "molit"
 PAGE_SIZE = 1000
 
@@ -35,6 +36,7 @@ class MolitConfig:
     jibun: str = ""       # 비우면 지번 필터 없음
     sale_url: str = SALE_URL
     rent_url: str = RENT_URL
+    presale_url: str = PRESALE_URL
 
     @classmethod
     def from_env(cls) -> "MolitConfig":
@@ -44,7 +46,7 @@ class MolitConfig:
         return cls(
             api_key=g("MOLIT_API_KEY", ""), lawd_cd=g("MOLIT_LAWD_CD", "41210"), apt_keywords=kws,
             legal_dong=g("MOLIT_LEGAL_DONG", "").strip(), jibun=g("MOLIT_JIBUN", "").strip(),
-            sale_url=g("MOLIT_SALE_URL", SALE_URL), rent_url=g("MOLIT_RENT_URL", RENT_URL),
+            sale_url=g("MOLIT_SALE_URL", SALE_URL), rent_url=g("MOLIT_RENT_URL", RENT_URL), presale_url=g("MOLIT_PRESALE_URL", PRESALE_URL),
         )
 
 
@@ -77,7 +79,7 @@ def _contract_date(item: dict) -> date | None:
 
 
 def to_row(item: dict, kind: str) -> dict | None:
-    """kind: 'sale' | 'rent' → real_estate_transactions 행. 해제/비정상 건은 None."""
+    """kind: 'sale' | 'presale'(분양권전매) | 'rent' → real_estate_transactions 행. 해제/비정상 건은 None."""
     cdate = _contract_date(item)
     area = re.sub(r"[,\s]", "", item.get("excluUseAr", ""))
     try:
@@ -93,13 +95,13 @@ def to_row(item: dict, kind: str) -> dict | None:
         "jibun": (item.get("jibun") or "").strip(), "build_year": _int(item.get("buildYear")),
         "price": None, "deposit": None, "monthly_rent": None,
     }
-    if kind == "sale":
+    if kind in ("sale", "presale"):
         if (item.get("cdealType") or "").strip() or (item.get("cdealDay") or "").strip():
             return None  # 해제된 거래
         price = _int(item.get("dealAmount"))
         if not price:
             return None
-        return {**base, "transaction_type": "sale", "price": price}
+        return {**base, "transaction_type": kind, "price": price}
     deposit, rent = _int(item.get("deposit")), _int(item.get("monthlyRent"))
     if deposit is None or rent is None:
         return None
@@ -142,20 +144,28 @@ class SupabaseTradeSink:
         y, m = int(ymd[:4]), int(ymd[4:])
         start = date(y, m, 1)
         end = date(y + (m == 12), m % 12 + 1, 1)
-        self.sb._rest("DELETE", "real_estate_transactions", params={
-            "source": f"eq.{SOURCE}", "and": f"(contract_date.gte.{start},contract_date.lt.{end})"})
-        seen, uniq = set(), []
+        for types in ("sale,jeonse,monthly", "presale"):
+            part = [r for r in rows if r["transaction_type"] in types.split(",")]
+            self._replace(start, end, types, part)
+        return sum(1 for _ in self._dedup(rows))
+
+    def _dedup(self, rows: list[dict]):
+        seen = set()
         for r in rows:  # 유니크 인덱스 키와 동일한 항목 중복 제거
             k = tuple(r.get(c) for c in ("transaction_type", "area_type", "exclusive_area", "floor",
                                          "contract_date", "price", "deposit", "monthly_rent"))
             if k not in seen:
                 seen.add(k)
-                uniq.append(r)
+                yield r
+
+    def _replace(self, start: date, end: date, types: str, rows: list[dict]) -> None:
+        self.sb._rest("DELETE", "real_estate_transactions", params={
+            "source": f"eq.{SOURCE}", "transaction_type": f"in.({types})",
+            "and": f"(contract_date.gte.{start},contract_date.lt.{end})"})
+        uniq = list(self._dedup(rows))
         if uniq:
             keys = set().union(*(r.keys() for r in uniq))
             self.sb._rest("POST", "real_estate_transactions", json=[{k: r.get(k) for k in keys} for r in uniq])
-        return len(uniq)
-
 
 class MolitCollector:
     def __init__(self, settings: Settings, cfg: MolitConfig, *, http: httpx.Client | None = None, sink=None):
@@ -189,7 +199,7 @@ class MolitCollector:
 
     def collect_month(self, ymd: str, stats: MolitStats) -> list[dict]:
         rows: list[dict] = []
-        for kind, url in (("sale", self.cfg.sale_url), ("rent", self.cfg.rent_url)):
+        for kind, url in (("sale", self.cfg.sale_url), ("rent", self.cfg.rent_url), ("presale", self.cfg.presale_url)):
             items = self._fetch(url, ymd, stats)
             stats.fetched += len(items)
             for it in items:

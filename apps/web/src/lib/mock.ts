@@ -47,7 +47,7 @@ export const priceTrend = [
 
 export const volumeTrend = priceTrend.map((p, i) => ({ month: p.month, 거래량: [4, 5, 3, 7, 8, 6, 9, 7, 5, 8, 10, 7][i] }));
 
-export type Trade = { id: string; date: string; type: "매매" | "전세" | "월세"; area: number; floor: number; price: string };
+export type Trade = { id: string; date: string; type: "매매" | "전세" | "월세" | "분양권전매"; area: number; floor: number; price: string };
 export const trades: Trade[] = [
   { id: "t1", date: "2026-11-28", type: "매매", area: 84, floor: 15, price: "12억 9,000" },
   { id: "t2", date: "2026-11-24", type: "전세", area: 84, floor: 9, price: "6억 8,000" },

@@ -1,8 +1,10 @@
 import { hasAccess } from "@/lib/supabase/data-client";
 import Link from "next/link";
-import { ArrowUpRight, Megaphone, MessagesSquare, Sparkles, TrendingUp, Wrench, HardHat } from "lucide-react";
+import { Megaphone, MessagesSquare, TrendingUp, Wrench } from "lucide-react";
 import { SectionCard, SentimentChip, Delta } from "@/components/ui";
 import { MiniPriceArea } from "@/components/charts";
+import { BriefingHero } from "@/components/BriefingHero";
+import { BusSection } from "@/components/BusSection";
 import { getBriefing, getIssues, getNotices, getRealEstate } from "@/lib/data";
 
 const GREETINGS = [
@@ -30,14 +32,7 @@ export default async function HomePage() {
       {/* 오늘의 브리핑 */}
       <section className="overflow-hidden rounded-3xl bg-brand-900 text-white">
         <div className="grid lg:grid-cols-[1.1fr_2fr]">
-          <div className="relative flex flex-col justify-between gap-6 border-b border-white/10 p-6 sm:p-8 lg:border-b-0 lg:border-r">
-            <div>
-              <div className="mb-3 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-ember-100">
-                <Sparkles className="h-3.5 w-3.5" /> AI 오늘의 브리핑
-              </div>
-              <h1 className="font-serif text-[24px] font-bold leading-snug sm:text-[28px]">{greeting}</h1>
-            </div>
-          </div>
+          <BriefingHero message={greeting} />
           <ul className="divide-y divide-white/10">
             {brief.notice && (
               <li>
@@ -98,27 +93,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* AI 도우미 오픈 예고 */}
-      <Link
-        href="/chat"
-        className="group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-ember-100 bg-ember-50 p-4 pr-5 transition-colors hover:border-ember-500 sm:p-5"
-      >
-        <span className="absolute inset-x-0 top-0 h-1.5 bg-[repeating-linear-gradient(135deg,#e8833a_0_10px,#2b2b2b_10px_20px)] opacity-80" />
-        <span className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ember-500 text-white">
-          <HardHat className="h-6 w-6" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-ember-700">🚧 AI 도우미 · 오픈 준비중</div>
-          <div className="mt-0.5 font-serif text-[16px] font-bold leading-snug text-slate-900 sm:text-[18px]">
-            공지·이슈·시세, 무엇이든 곧 척척 답해 드려요
-          </div>
-          <div className="mt-0.5 text-xs text-slate-500">공사 중이지만 미리 물어보셔도 좋아요</div>
-        </div>
-        <span className="hidden shrink-0 items-center gap-1 rounded-lg bg-ember-500 px-3.5 py-2 text-sm font-semibold text-white group-hover:bg-ember-600 sm:inline-flex">
-          먼저 물어보기 <ArrowUpRight className="h-4 w-4" />
-        </span>
-        <ArrowUpRight className="h-5 w-5 shrink-0 text-ember-700 sm:hidden" />
-      </Link>
+      <BusSection />
 
       <div className="grid gap-6 lg:grid-cols-5 lg:gap-8">
         <SectionCard title="최근 공지사항" href="/notices" sample={notices.sample} className="lg:col-span-3">

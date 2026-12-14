@@ -6,7 +6,7 @@ import {
 
 export type Profile = { display_name: string | null; dong: string | null; ho: string | null; role: string; verified: boolean };
 
-const TYPE_LABEL = { sale: "매매", jeonse: "전세", monthly: "월세" } as const;
+const TYPE_LABEL = { sale: "매매", jeonse: "전세", monthly: "월세", presale: "분양권전매" } as const;
 
 // 만원 단위 → "12억 9,000"
 export function formatManwon(v: number) {
@@ -243,7 +243,7 @@ export async function getRealEstate() {
     id: t.id, date: t.contract_date, type: TYPE_LABEL[t.transaction_type as keyof typeof TYPE_LABEL],
     area: Math.round(Number(t.exclusive_area)), floor: t.floor ?? 0,
     price:
-      t.transaction_type === "sale" ? formatManwon(t.price ?? 0)
+      (t.transaction_type === "sale" || t.transaction_type === "presale") ? formatManwon(t.price ?? 0)
       : t.transaction_type === "jeonse" ? formatManwon(t.deposit ?? 0)
       : `보 ${formatManwon(t.deposit ?? 0)} / 월 ${t.monthly_rent}`,
   }));

@@ -40,7 +40,7 @@ def test_rent_types_and_dong_filter():
 
 def test_run_collects_only_target_and_no_interpolation():
     def handler(req: httpx.Request):
-        return httpx.Response(200, text=XML if "Trade" in req.url.path else RENT)
+        return httpx.Response(200, text=XML if "AptTrade" in req.url.path else "<response><body><items></items><totalCount>0</totalCount></body></response>" if "Silv" in req.url.path else RENT)
 
     saved = {}
 

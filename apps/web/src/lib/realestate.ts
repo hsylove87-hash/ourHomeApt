@@ -1,5 +1,5 @@
 // 실거래/호가 분석 (순수 함수, 서버·클라이언트 공용). 수집된 값만 사용하며 보간·추정을 하지 않는다.
-export type TxType = "sale" | "jeonse" | "monthly";
+export type TxType = "sale" | "jeonse" | "monthly" | "presale";
 
 export type Tx = {
   id: string; transaction_type: TxType; area_type: string; exclusive_area: number;
@@ -7,12 +7,12 @@ export type Tx = {
   contract_date: string; floor: number | null; source: string;
 };
 
-export const TYPE_LABEL: Record<TxType, string> = { sale: "매매", jeonse: "전세", monthly: "월세" };
+export const TYPE_LABEL: Record<TxType, string> = { sale: "매매", jeonse: "전세", monthly: "월세", presale: "분양권전매" };
 export type MonthlyMode = "rent" | "deposit";
 
 // 비교에 쓰는 대표 값 (만원). 월세는 mode 에 따라 월세금 또는 보증금
 export function txValue(t: Tx, mode: MonthlyMode = "rent"): number | null {
-  if (t.transaction_type === "sale") return t.price;
+  if (t.transaction_type === "sale" || t.transaction_type === "presale") return t.price;
   if (t.transaction_type === "jeonse") return t.deposit;
   return mode === "rent" ? t.monthly_rent : t.deposit;
 }

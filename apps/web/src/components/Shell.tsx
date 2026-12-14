@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Building2, Home, MessageSquareText, Users, TrendingUp, Settings, User, LogOut, Wrench, CalendarCheck, RefreshCw } from "lucide-react";
+import { Building2, Home, MessageSquareText, Users, TrendingUp, Settings, User, LogOut, Wrench, CalendarCheck, RefreshCw, HardHat } from "lucide-react";
 import { APT_NAME } from "@/lib/mock";
 import { createClient } from "@/lib/supabase/client";
 import type { HeaderInfo } from "@/lib/data";
@@ -63,8 +63,38 @@ function Brand({ light = false }: { light?: boolean }) {
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ember-500 text-white">
         <Building2 className="h-5 w-5" />
       </span>
-      <span className={`font-serif text-[18px] font-bold tracking-tight ${light ? "text-white" : "text-slate-900"}`}>우리 아파트 AI</span>
+      <span className={`whitespace-nowrap font-serif text-[16px] font-bold tracking-tight sm:text-[18px] ${light ? "text-white" : "text-slate-900"}`}>우리 아파트 AI</span>
     </Link>
+  );
+}
+
+function AiHelper({ enabled }: { enabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const icon = (
+    <span className={`relative flex h-8 w-8 items-center justify-center rounded-full ${enabled ? "bg-ember-500 text-white hover:bg-ember-600" : "bg-slate-100 text-slate-400"}`}>
+      <HardHat className="h-4 w-4" />
+      {!enabled && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-ember-500 ring-2 ring-paper" />}
+    </span>
+  );
+  return (
+    <div className="relative shrink-0" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      {enabled ? (
+        <Link href="/chat" aria-label="AI 도우미" onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>{icon}</Link>
+      ) : (
+        <button type="button" aria-label="AI 도우미 (준비중)" aria-disabled="true" onClick={() => setOpen((v) => !v)} className="cursor-not-allowed">{icon}</button>
+      )}
+      {open && (
+        <div role="tooltip" className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600 shadow-lg">
+          <span className="absolute -top-1.5 right-3 h-3 w-3 rotate-45 border-l border-t border-slate-200 bg-white" />
+          <div className="mb-1 flex items-center gap-1.5 font-bold text-slate-900">
+            AI 도우미
+            <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${enabled ? "bg-brand-100 text-brand-700" : "bg-ember-50 text-ember-700"}`}>{enabled ? "이용 가능" : "🚧 준비중"}</span>
+          </div>
+          공지·이슈·시세를 AI에게 물어보세요.
+          <div className="mt-1 text-slate-400">{enabled ? "눌러서 AI에게 질문해 보세요." : "현재 준비 중이며 로그인한 입주민만 먼저 이용할 수 있어요."}</div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -137,6 +167,7 @@ export default function Shell({
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white"><User className="h-3 w-3" /></span>
               <span className="hidden sm:inline">입주민</span>
             </div>
+            <AiHelper enabled={!!user} />
             <button aria-label="로그아웃" title="로그아웃" onClick={logout} className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
               <LogOut className="h-5 w-5" />
             </button>
