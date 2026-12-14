@@ -26,6 +26,7 @@ class AttachmentRef:
     url: str | None = None          # HTTP 소스용
     local_path: str | None = None   # fixture / 기기에서 내려받은 파일용
     mime_type: str | None = None
+    is_body_image: bool = False     # 본문 이미지를 캡처한 파일(원본 첨부가 아님)
 
 
 @dataclass

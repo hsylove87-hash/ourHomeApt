@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from .config import Settings
-from .extractors import extract
+from .extractors import ExtractResult, extract
 from .models import Board, Post, PostRef, content_hash, hash_author, normalize_text
 from .retry import PermanentError, with_retry
 from .sinks.base import RunStats, Sink
@@ -72,10 +72,11 @@ class Collector:
     def _process(self, board: Board, ref: PostRef, existing: dict | None, stats: RunStats) -> None:
         post = with_retry(lambda: self.source.get_post(board, ref), what=f"{board} 상세 {ref.external_id}", retries=self.s.max_retries, base=self.s.retry_base_seconds, sleep=self._sleep)
         post.title, post.content = normalize_text(post.title), normalize_text(post.content)
-        if not self.s.collect_attachments and post.attachments:  # 첨부는 내려받지 않고 이름만 본문에 남긴다
-            names = ", ".join(a.file_name for a in post.attachments)
-            post.content = f"{post.content}\n\n[첨부파일(미수집): {names}]"
-            post.attachments = []
+        if not self.s.collect_attachments and post.attachments:  # 첨부는 내려받지 않고 이름만 본문에 남긴다(본문 이미지는 항상 저장)
+            skipped = [a for a in post.attachments if not a.is_body_image]
+            if skipped:
+                post.content = f"{post.content}\n\n[첨부파일(미수집): {', '.join(a.file_name for a in skipped)}]"
+            post.attachments = [a for a in post.attachments if a.is_body_image]
         h = content_hash(post)
         author_hash = hash_author(post.author, self.s.author_salt) if board == "community" else None
 
@@ -122,7 +123,7 @@ class Collector:
                 prev = by_name.get(ar.file_name)
                 if prev and prev.sha256 == sha and prev.extraction_status in ("done", "empty", "unsupported"):
                     continue  # 이미 처리됨
-                res = extract(path)
+                res = ExtractResult("empty", extractor="body-image") if ar.is_body_image else extract(path)  # 본문 이미지는 글자 추출 없이 보관만
                 self.sink.save_attachment(
                     notice_id, file_name=ar.file_name, file_type=ar.mime_type or mimetypes.guess_type(name)[0], local_path=path, sha256=sha, size_bytes=size,
                     status=res.status, extracted_text=res.text, extractor=res.extractor, error=res.error, existing_id=prev.id if prev else None,

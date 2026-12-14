@@ -13,7 +13,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .. import adb_probe
@@ -142,8 +142,11 @@ class AdbUiSource(Source):
     name = "adb_ui"
 
     def __init__(self, serial: str | None = None, package: str = PACKAGE, data_dir: Path = Path("data"), delay: float = 1.2,
-                 ocr: bool = False, ocr_max_pages: int = 12, resume_here: bool = False, resume_up: bool = False):
+                 ocr: bool = False, ocr_max_pages: int = 12, resume_here: bool = False, resume_up: bool = False,
+                 body_image_from: date | None = None):
         self.ocr = ocr
+        self.body_image_from = body_image_from  # 이 작성일 이후 공지는 본문 이미지를 저장한다
+        self.data_dir = Path(data_dir)
         self.resume_here = resume_here or resume_up
         self.resume_up = resume_up
         self.since: datetime | None = None
@@ -305,15 +308,23 @@ class AdbUiSource(Source):
         if published is None:
             raise SourceError("작성일을 읽지 못했습니다")
         content = d["content"]
-        if d["has_image"] and self.ocr and board == "notice":
-            text = self._ocr_body(nodes)
-            if text:
-                content = (content + "\n\n" if content else "") + "[이미지 글자(OCR)]\n" + text
-            else:
-                log.warning("[%s] '%s' 이미지에서 글자를 읽지 못함", board, d["title"][:30])
+        keep_images = bool(d["has_image"] and board == "notice" and self.body_image_from and published.date() >= self.body_image_from)
+        want_ocr = bool(d["has_image"] and self.ocr and board == "notice")
+        images: list[AttachmentRef] = []
+        if want_ocr or keep_images:
+            text, shots = self._scan_body(nodes, want_ocr, keep_images)
+            if want_ocr:
+                if text:
+                    content = (content + "\n\n" if content else "") + "[이미지 글자(OCR)]\n" + text
+                else:
+                    log.warning("[%s] '%s' 이미지에서 글자를 읽지 못함", board, d["title"][:30])
+            if keep_images:
+                images = self._save_body_images(ref.external_id, shots)
+                if not images:
+                    log.warning("[%s] '%s' 본문 이미지를 저장하지 못함", board, d["title"][:30])
         elif d["has_image"]:
             log.info("[%s] '%s' 본문에 이미지가 포함됨(OCR 꺼짐)", board, d["title"][:30])
-        atts = [AttachmentRef(file_name=name) for name, _size in d["files"]]
+        atts = [AttachmentRef(file_name=name) for name, _size in d["files"]] + images
         comments = self._collect_comments(nodes) if board == "community" else []
         return Post(board=board, external_id=ref.external_id, title=d["title"], content=content, published_at=published,
                     author=d["author"], category="일반", url=None, attachments=atts, comments=comments)
@@ -335,8 +346,8 @@ class AdbUiSource(Source):
                 break
         return list(found.values())
 
-    def _ocr_body(self, nodes: list[Node]) -> str:
-        """상세 화면을 아래로 스크롤하며 본문 이미지 영역을 캡처해 OCR (읽기 전용)."""
+    def _scan_body(self, nodes: list[Node], ocr: bool, keep_images: bool) -> tuple[str, list]:
+        """상세 화면을 아래로 스크롤하며 본문 이미지 영역을 캡처해 OCR 하거나 이미지 조각으로 모은다 (읽기 전용)."""
         from io import BytesIO
 
         from PIL import Image
@@ -344,6 +355,7 @@ class AdbUiSource(Source):
         from ..ocr import OcrUnavailable, ocr_image
 
         lines: list[str] = []
+        shots: list = []
         seen: set[str] = set()
         prev = None
         for _ in range(self.ocr_max_pages):
@@ -353,6 +365,7 @@ class AdbUiSource(Source):
                 break
             prev = digest
             im = Image.open(BytesIO(png))
+            band: list[tuple[int, int, int, int]] = []
             for n in nodes:
                 if not n.rid.startswith("imgv_contents"):
                     continue
@@ -360,8 +373,12 @@ class AdbUiSource(Source):
                 t, b = max(t, 120), min(b, im.height - 120)
                 if b - t < 60 or r - l < 100:
                     continue
+                box = (max(l, 0), t, min(r, im.width), b)
+                band.append(box)
+                if not ocr:
+                    continue
                 try:
-                    text = ocr_image(im.crop((max(l, 0), t, min(r, im.width), b)))
+                    text = ocr_image(im.crop(box))
                 except OcrUnavailable as e:
                     raise SourceError(f"OCR 사용 불가: {e}") from e
                 for ln in (x.strip() for x in text.splitlines()):
@@ -369,14 +386,33 @@ class AdbUiSource(Source):
                     if len(key) >= 2 and key not in seen:
                         seen.add(key)
                         lines.append(ln)
+            if keep_images and band:  # 같은 화면의 이미지 영역을 세로로 묶어 한 조각으로 보관
+                shots.append(im.crop((min(x[0] for x in band), min(x[1] for x in band), max(x[2] for x in band), max(x[3] for x in band))).copy())
             self._swipe(True)
             nodes = self._dump()
             if not self._is_detail(nodes):
                 break
-        return "\n".join(lines)
+        return "\n".join(lines), shots
+
+    def _save_body_images(self, external_id: str, shots: list) -> list[AttachmentRef]:
+        from ..imaging import save_chunks, stitch
+
+        whole = stitch(shots)
+        if whole is None:
+            return []
+        dest = self.data_dir / "body_images" / re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", external_id)
+        paths = save_chunks(whole, dest)
+        return [AttachmentRef(file_name=p.name, local_path=str(p), mime_type="image/jpeg", is_body_image=True) for p in paths]
 
     def fetch_attachment(self, att: AttachmentRef, dest_dir: Path) -> Path:
         """상세 화면의 첨부 항목을 눌러 앱이 내려받은 파일을 가져온다 (사용자 기기 저장소에서 읽기)."""
+        if att.local_path:  # 본문 이미지처럼 이미 파일로 저장된 항목
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            local = dest_dir / att.file_name
+            if Path(att.local_path).resolve() != local.resolve():
+                import shutil
+                shutil.copyfile(att.local_path, local)
+            return local
         nodes = self._dump()
         if not self._is_detail(nodes):
             raise SourceError("첨부 내려받기는 상세 화면에서만 가능합니다")
