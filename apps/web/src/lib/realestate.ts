@@ -112,3 +112,75 @@ export function fmtMan(v: number | null | undefined): string {
   if (!eok) return `${rest.toLocaleString("ko-KR")}만`;
   return rest ? `${eok}억 ${rest.toLocaleString("ko-KR")}만` : `${eok}억`;
 }
+
+export function median(a: number[]): number | null {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
+}
+
+export type AreaSummary = {
+  area: string;
+  totalCount: number;
+  latestPrice: number | null;
+  latestDate: string | null;
+  latestType: TxType | null;
+  recent3mCount: number;
+  prev3mCount: number;
+  changePct: number | null;
+  max6mPrice: number | null;
+  max6mDate: string | null;
+  hasPresale: boolean;
+};
+
+// 메인 화면 '부동산 시세 요약'용 평형별 지표 계산 (동일 전용면적 기준, 중위값 변동률, 보간·추정 금지)
+export function summarizeAreaTrades(txs: Tx[], today = new Date()): AreaSummary[] {
+  const grouped = groupAreaTypes(txs);
+  const sales = grouped.filter((t) => (t.transaction_type === "sale" || t.transaction_type === "presale") && t.price != null);
+  if (!sales.length) return [];
+
+  const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-01`;
+  const start3mDate = new Date(today.getFullYear(), today.getMonth() - 2, 1);
+  const prev3mDate = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+  const start6mDate = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+  const start3m = ym(start3mDate.getFullYear(), start3mDate.getMonth() + 1);
+  const prev3m = ym(prev3mDate.getFullYear(), prev3mDate.getMonth() + 1);
+  const start6m = ym(start6mDate.getFullYear(), start6mDate.getMonth() + 1);
+
+  const byArea = new Map<string, Tx[]>();
+  for (const t of sales) {
+    const list = byArea.get(t.area_type) ?? [];
+    list.push(t);
+    byArea.set(t.area_type, list);
+  }
+
+  return [...byArea.entries()]
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([area, rows]) => {
+      const sorted = [...rows].sort((a, b) => b.contract_date.localeCompare(a.contract_date));
+      const latest = sorted[0];
+      const r3 = sorted.filter((t) => t.contract_date >= start3m);
+      const p3 = sorted.filter((t) => t.contract_date >= prev3m && t.contract_date < start3m);
+      const r6 = sorted.filter((t) => t.contract_date >= start6m);
+
+      const medR3 = median(r3.map((t) => t.price!));
+      const medP3 = median(p3.map((t) => t.price!));
+      const changePct = pct(medR3, medP3);
+      const max6m = r6.length ? r6.reduce((a, b) => (b.price! > a.price! ? b : a)) : null;
+
+      return {
+        area,
+        totalCount: sorted.length,
+        latestPrice: latest?.price ?? null,
+        latestDate: latest?.contract_date ?? null,
+        latestType: latest?.transaction_type ?? null,
+        recent3mCount: r3.length,
+        prev3mCount: p3.length,
+        changePct,
+        max6mPrice: max6m?.price ?? null,
+        max6mDate: max6m?.contract_date ?? null,
+        hasPresale: sorted.some((t) => t.transaction_type === "presale"),
+      };
+    });
+}

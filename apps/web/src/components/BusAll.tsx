@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, RefreshCw } from "lucide-react";
 import { StationBlock, hhmmss } from "@/components/BusParts";
+import { sortByAlias } from "@/lib/bus/label";
 import type { BusResponse } from "@/lib/bus/types";
 
 const REFRESH_MS = 60 * 1000;
@@ -52,7 +53,7 @@ export function BusAll() {
         <div className="animate-pulse space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-24 rounded-xl bg-slate-100" />)}</div>
       ) : data?.stations.length ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          {data.stations.map((s) => <StationBlock key={s.station.stationId} s={s} all />)}
+          {sortByAlias(data.stations, (s) => s.station).map((s) => <StationBlock key={s.station.stationId} s={s} all />)}
         </div>
       ) : !message ? (
         <p className="py-6 text-center text-sm text-slate-400">단지 경계 100m 이내 정류장 정보가 없습니다.</p>

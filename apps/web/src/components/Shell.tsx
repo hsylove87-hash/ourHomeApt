@@ -3,17 +3,16 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Building2, Home, MessageSquareText, Users, TrendingUp, Settings, User, LogOut, Wrench, CalendarCheck, RefreshCw, HardHat } from "lucide-react";
+import { Building2, Home, Megaphone, Users, TrendingUp, User, LogOut, Wrench, CalendarCheck, RefreshCw, HardHat } from "lucide-react";
 import { APT_NAME } from "@/lib/mock";
 import { createClient } from "@/lib/supabase/client";
 import type { HeaderInfo } from "@/lib/data";
 
 const nav = [
   { href: "/", label: "홈", short: "홈", icon: Home },
-  { href: "/chat", label: "아파트 소식 AI", short: "소식 AI", icon: MessageSquareText },
+  { href: "/notices", label: "공지사항", short: "공지", icon: Megaphone },
   { href: "/community", label: "도란도란 이슈 분석", short: "이슈", icon: Users },
   { href: "/realestate", label: "부동산 시세 분석", short: "시세", icon: TrendingUp },
-  { href: "/settings", label: "설정", short: "설정", icon: Settings },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
@@ -30,14 +29,14 @@ function WeekBadge({ work }: { work: HeaderInfo["work"] }) {
   if (!work) {
     return (
       <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-500 md:inline-flex">
-        <CalendarCheck className="h-3.5 w-3.5" /> 이번 주 작업 공지 없음
+        <CalendarCheck className="h-3.5 w-3.5" /> 이번 주 주요 공지 없음
       </span>
     );
   }
   return (
     <Link href={`/notices/${work.id}`} title={work.title} className="inline-flex min-w-0 max-w-[11rem] items-center gap-1.5 rounded-full bg-ember-50 px-2.5 py-1 text-xs font-semibold text-ember-700 ring-1 ring-ember-100 hover:bg-ember-100 sm:max-w-[16rem]">
       <Wrench className="h-3.5 w-3.5 shrink-0" />
-      <span className="shrink-0">이번 주 작업 {work.count}건</span>
+      <span className="shrink-0">이번 주 주요 {work.count}건</span>
       <span className="hidden truncate font-normal xl:inline">· {work.title}</span>
     </Link>
   );
@@ -183,7 +182,7 @@ export default function Shell({
 
       {/* 모바일 하단 탭 */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-[#fffdf9]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-4">
           {nav.map(({ href, short, icon: Icon }) => {
             const active = isActive(path, href);
             return (

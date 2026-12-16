@@ -41,17 +41,17 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
     for (const t of txs) c[t.transaction_type]++;
     return c;
   }, [txs]);
-  // 거래가 가장 많은 구분을 기본 선택
-  const [type, setType] = useState<TxType>((Object.keys(counts) as TxType[]).sort((a, b) => counts[b] - counts[a])[0]);
+  // 매매 탭은 일반 매매 + 분양권전매를 합쳐 보여 준다
+  const [type, setType] = useState<TxType>("sale");
   const [period, setPeriod] = useState(12);
   const [area, setArea] = useState("all");
   const [mode, setMode] = useState<MonthlyMode>("rent");
 
   const areas = useMemo(() => areaTypes(txs), [txs]);
   const scoped = useMemo(() => txs.filter((t) => inPeriod(t.contract_date, period || null) && (area === "all" || t.area_type === area)), [txs, period, area]);
-  const rows = scoped.filter((t) => t.transaction_type === type);
+  const rows = scoped.filter((t) => t.transaction_type === type || (type === "sale" && t.transaction_type === "presale"));
   const st = stats(rows, mode);
-  const ratio = jeonseRatio(scoped.filter((t) => t.transaction_type === "sale"), scoped.filter((t) => t.transaction_type === "jeonse"));
+  const ratio = jeonseRatio(scoped.filter((t) => t.transaction_type === "sale" || t.transaction_type === "presale"), scoped.filter((t) => t.transaction_type === "jeonse"));
   const shownAreas = area === "all" ? areas.filter((a) => rows.some((t) => t.area_type === a)) : [area];
   const series = useMemo(() => monthlySeries(rows, shownAreas, mode), [rows, shownAreas, mode]);
   const recent = [...rows].sort((a, b) => b.contract_date.localeCompare(a.contract_date)).slice(0, 15);
@@ -68,8 +68,8 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
   return (
     <div className="space-y-6">
       <div className="card flex flex-wrap items-center gap-3 p-4">
-        <Seg value={type} onChange={setType} options={(["sale", "jeonse", "monthly", "presale"] as TxType[]).map((v) => ({ l: `${TYPE_LABEL[v]} ${counts[v]}건`, v }))} />
-        {type === "presale" && <span className="text-xs text-ink-500">분양권전매 가격은 프리미엄이 포함되어 매매가와 직접 비교할 수 없습니다.</span>}
+        <Seg value={type} onChange={setType} options={(["sale", "jeonse", "monthly"] as TxType[]).map((v) => ({ l: `${TYPE_LABEL[v]} ${v === "sale" ? counts.sale + counts.presale : counts[v]}건`, v }))} />
+        {type === "sale" && counts.presale > 0 && <span className="text-xs text-ink-500">분양권전매 포함 · 분양권전매 가격에는 프리미엄이 포함되어 있습니다.</span>}
 {type === "monthly" && <Seg value={mode} onChange={setMode} options={[{ l: "월세금", v: "rent" }, { l: "보증금", v: "deposit" }]} />}
         <Seg value={period} onChange={setPeriod} options={PERIODS} />
         <select value={area} onChange={(e) => setArea(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -102,7 +102,7 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
         <div className="card p-4">
           <div className="text-xs text-slate-500">전세가율 (전세 평균 ÷ 매매 평균, 선택 기간)</div>
           <div className="mt-1.5 text-lg font-bold text-slate-900 sm:text-xl">{ratio != null ? `${ratio}%` : "-"}</div>
-          <div className="mt-1 text-[11px] text-slate-400">{ratio != null ? "같은 기간 매매·전세 거래 평균 기준" : "매매·전세 거래가 모두 있어야 계산됩니다"}</div>
+          <div className="mt-1 text-[11px] text-slate-400">{ratio != null ? "같은 기간 매매(분양권전매 포함)·전세 거래 평균 기준" : "매매·전세 거래가 모두 있어야 계산됩니다"}</div>
         </div>
       </div>
 
@@ -134,7 +134,7 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
               <tbody>
                 {recent.map((t) => (
                   <tr key={t.id} className="border-b border-slate-50">
-                    <td className="py-2">{t.contract_date}</td><td>{TYPE_LABEL[t.transaction_type]}</td>
+                    <td className="py-2">{t.contract_date}</td><td>{t.transaction_type === "presale" ? <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">분양권전매</span> : t.transaction_type === "sale" ? <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">매매</span> : TYPE_LABEL[t.transaction_type]}</td>
                     <td>{Number(t.exclusive_area).toFixed(2)}㎡</td><td>{t.floor ?? "-"}</td>
                     <td className="text-right font-medium">
                       {t.transaction_type === "monthly" ? `보증금 ${fmtMan(t.deposit)} / 월 ${t.monthly_rent?.toLocaleString("ko-KR")}만` : fmtMan(txValue(t))}

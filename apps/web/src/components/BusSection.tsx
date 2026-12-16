@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, MapPin, RefreshCw } from "lucide-react";
 import { SectionCard } from "@/components/ui";
 import { CompactRow, hhmmss } from "@/components/BusParts";
-import { stationLabel, tabNames } from "@/lib/bus/label";
+import { sortByAlias, stationLabel, tabNames } from "@/lib/bus/label";
 import type { BusTabResponse, Station, StationArrivals } from "@/lib/bus/types";
 
 const REFRESH_MS = 60 * 1000; // 선택한 정류장만 60초 간격으로 갱신
@@ -101,11 +101,11 @@ export function BusSection() {
         <>
           {list.length > 0 && (
             <div ref={tabsRef} role="tablist" aria-label="주변 정류장" className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
-              {list.map((s) => {
+              {sortByAlias(list, (s) => s).map((s) => {
                 const on = s.stationId === sel;
                 return (
                   <button key={s.stationId} role="tab" aria-selected={on} onClick={() => choose(s.stationId)}
-                    className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
+                    className={`max-w-[11rem] shrink-0 truncate whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
                     {names.get(s.stationId)}
                   </button>
                 );

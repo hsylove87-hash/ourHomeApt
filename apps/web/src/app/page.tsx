@@ -1,11 +1,11 @@
 import { hasAccess } from "@/lib/supabase/data-client";
 import Link from "next/link";
 import { Megaphone, MessagesSquare, TrendingUp, Wrench } from "lucide-react";
-import { SectionCard, SentimentChip, Delta } from "@/components/ui";
-import { MiniPriceArea } from "@/components/charts";
+import { SectionCard, SentimentChip } from "@/components/ui";
+import { HomeRealEstateCard } from "@/components/HomeRealEstateCard";
 import { BriefingHero } from "@/components/BriefingHero";
 import { BusSection } from "@/components/BusSection";
-import { getBriefing, getIssues, getNotices, getRealEstate } from "@/lib/data";
+import { getBriefing, getIssues, getRealEstate } from "@/lib/data";
 
 const GREETINGS = [
   "오늘도 수고 많으셨어요. 포근한 하루 보내세요.",
@@ -21,7 +21,7 @@ const dayIndex = () => Math.floor((Date.now() + 9 * 3600000) / 86400000);
 
 export default async function HomePage() {
   if (!hasAccess()) return null;
-  const [notices, issues, re, brief] = await Promise.all([getNotices(), getIssues(), getRealEstate(), getBriefing()]);
+  const [issues, re, brief] = await Promise.all([getIssues(), getRealEstate(), getBriefing()]);
   const sale = re.summary[0];
   const maxPosts = Math.max(1, ...issues.items.slice(0, 3).map((i) => i.posts));
   const hasSale = sale && sale.value !== "-" && !re.sample;
@@ -42,7 +42,7 @@ export default async function HomePage() {
                   </span>
                   <div className="min-w-0">
                     <div className="text-[11px] font-bold tracking-wide text-brand-200">
-                      {brief.isWork ? "이번 주 작업 공고" : "최근 공지"} · {brief.notice.date.slice(5).replace("-", "/")}
+                      {brief.isWork ? "이번 주 주요 공고" : "최근 공지"} · {brief.notice.date.slice(5).replace("-", "/")}
                     </div>
                     <div className="mt-0.5 text-[15px] font-semibold leading-snug">{brief.notice.title}</div>
                   </div>
@@ -95,57 +95,26 @@ export default async function HomePage() {
 
       <BusSection />
 
-      <div className="grid gap-6 lg:grid-cols-5 lg:gap-8">
-        <SectionCard title="최근 공지사항" href="/notices" sample={notices.sample} className="lg:col-span-3">
-          <ul className="divide-y divide-slate-100">
-            {notices.items.map((n) => (
-              <li key={n.id}>
-                <Link href={notices.sample ? "/notices" : `/notices/${n.id}`} className="-mx-2 block rounded-lg px-2 py-3.5 transition-colors hover:bg-slate-50">
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className="chip bg-brand-50 text-brand-700">{n.category}</span>
-                    {n.pinned && <span className="chip bg-ember-50 text-ember-700">중요</span>}
-                    <span className="ml-auto text-xs tabular-nums text-slate-400">{n.date.slice(5).replace("-", ".")}</span>
-                  </div>
-                  <div className="text-[15px] font-semibold text-slate-900">{n.title}</div>
-                  <p className="mt-0.5 line-clamp-2 text-sm leading-relaxed text-slate-500">{n.summary}</p>
-                </Link>
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+        <SectionCard title="주요 커뮤니티 이슈" href="/community" sample={issues.sample}>
+          <ul className="space-y-4">
+            {issues.items.slice(0, 3).map((i, idx) => (
+              <li key={i.id}>
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="font-serif text-lg font-bold text-ember-500">{idx + 1}</span>
+                  <span className="text-sm font-semibold text-slate-900">{i.title}</span>
+                  <span className="ml-auto"><SentimentChip s={i.sentiment} /></span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-100">
+                  <div className="h-1.5 rounded-full bg-brand-500" style={{ width: `${(i.posts / maxPosts) * 100}%` }} />
+                </div>
+                <div className="mt-1 text-xs text-slate-400">{i.comments ? `글 ${i.posts} · 댓글 ${i.comments}` : `언급 ${i.posts}회`}</div>
               </li>
             ))}
           </ul>
         </SectionCard>
 
-        <div className="space-y-6 lg:col-span-2 lg:space-y-8">
-          <SectionCard title="주요 커뮤니티 이슈" href="/community" sample={issues.sample}>
-            <ul className="space-y-4">
-              {issues.items.slice(0, 3).map((i, idx) => (
-                <li key={i.id}>
-                  <div className="mb-1.5 flex items-center gap-2">
-                    <span className="font-serif text-lg font-bold text-ember-500">{idx + 1}</span>
-                    <span className="text-sm font-semibold text-slate-900">{i.title}</span>
-                    <span className="ml-auto"><SentimentChip s={i.sentiment} /></span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-slate-100">
-                    <div className="h-1.5 rounded-full bg-brand-500" style={{ width: `${(i.posts / maxPosts) * 100}%` }} />
-                  </div>
-                  <div className="mt-1 text-xs text-slate-400">{i.comments ? `글 ${i.posts} · 댓글 ${i.comments}` : `언급 ${i.posts}회`}</div>
-                </li>
-              ))}
-            </ul>
-          </SectionCard>
-
-          <SectionCard title="부동산 시세 요약" href="/realestate" sample={re.sample}>
-            <div className="grid grid-cols-2 gap-3">
-              {re.summary.slice(0, 2).map((p) => (
-                <div key={p.label} className="rounded-xl bg-slate-50 p-3.5">
-                  <div className="text-xs text-slate-500">{p.label}</div>
-                  <div className="mt-1 font-serif text-xl font-bold text-slate-900">{p.value}</div>
-                  <Delta value={p.delta} unit={p.unit} />
-                </div>
-              ))}
-            </div>
-            <MiniPriceArea data={re.priceTrend} />
-          </SectionCard>
-        </div>
+        <HomeRealEstateCard areas={re.areaSummaries} defaultArea={re.defaultArea} />
       </div>
     </div>
   );
