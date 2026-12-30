@@ -1,14 +1,18 @@
 import { hasAccess } from "@/lib/supabase/data-client";
 import { PageTitle } from "@/components/ui";
+import { DataCollectionInfo } from "@/components/DataCollectionInfo";
 import { IssueBoard } from "@/components/issue-board";
-import { getCommunityBoard, getIssues } from "@/lib/data";
-import { Info } from "lucide-react";
+import { getCommunityBoard, getIssues, getLastCollectedAt } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
 export default async function CommunityPage() {
   if (!hasAccess()) return null;
-  const [{ sample }, board] = await Promise.all([getIssues(), getCommunityBoard()]);
+  const [{ sample }, board, collectedAt] = await Promise.all([
+    getIssues(),
+    getCommunityBoard(),
+    getLastCollectedAt("community"),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -19,10 +23,9 @@ export default async function CommunityPage() {
         sample={sample}
       />
 
-      <p className="-mt-3 flex items-start gap-1.5 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        이 페이지는 수집된 데이터를 기반으로 하며, 수집 데이터는 최대 일주일마다 갱신됩니다.
-      </p>
+      <div className="-mt-3">
+        <DataCollectionInfo source="빌리진아이 도란도란 게시판" collectedAt={collectedAt} />
+      </div>
 
       <IssueBoard board={board} />
     </div>

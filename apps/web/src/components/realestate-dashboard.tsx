@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Info } from "lucide-react";
+import { DataCollectionInfo } from "@/components/DataCollectionInfo";
 import {
   TYPE_LABEL, areaTypes, fmtMan, inPeriod, jeonseRatio, monthlySeries, stats, txValue,
   type MonthlyMode, type Tx, type TxType,
@@ -35,7 +36,15 @@ function Delta({ v }: { v: number | null }) {
   return <span className={v > 0 ? "text-red-600" : v < 0 ? "text-blue-600" : "text-slate-500"}>{v > 0 ? "▲" : v < 0 ? "▼" : ""} {Math.abs(v)}%</span>;
 }
 
-export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string | null }) {
+export function Dashboard({
+  txs,
+  collectedAt,
+  collectedByType,
+}: {
+  txs: Tx[];
+  collectedAt: string | null;
+  collectedByType?: { sale: string | null; presale: string | null; rent: string | null };
+}) {
   const counts = useMemo(() => {
     const c: Record<TxType, number> = { sale: 0, jeonse: 0, monthly: 0, presale: 0 };
     for (const t of txs) c[t.transaction_type]++;
@@ -56,17 +65,34 @@ export function Dashboard({ txs, collectedAt }: { txs: Tx[]; collectedAt: string
   const series = useMemo(() => monthlySeries(rows, shownAreas, mode), [rows, shownAreas, mode]);
   const recent = [...rows].sort((a, b) => b.contract_date.localeCompare(a.contract_date)).slice(0, 15);
 
+  const activeSource =
+    type === "sale"
+      ? counts.presale > 0 && counts.sale > 0
+        ? "국토교통부 아파트 매매 · 분양권전매 실거래가"
+        : counts.presale > 0
+          ? "국토교통부 아파트 분양권전매 실거래가"
+          : "국토교통부 아파트 매매 실거래가"
+      : "국토교통부 아파트 전월세 실거래가";
+  const activeCollectedAt =
+    type === "sale"
+      ? [collectedByType?.sale, collectedByType?.presale].filter(Boolean).sort().pop() ?? collectedAt
+      : collectedByType?.rent ?? collectedAt;
+
   if (!txs.length) {
     return (
-      <div className="card p-8 text-center">
-        <p className="font-semibold text-slate-800">아직 수집된 부동산 데이터가 없습니다.</p>
-        <p className="mt-2 text-sm text-slate-500">관리자가 국토교통부 실거래가 수집을 실행하면 이 화면에 표시됩니다. 가상의 가격은 표시하지 않습니다.</p>
+      <div className="space-y-4">
+        <DataCollectionInfo source="국토교통부 아파트 실거래가 (매매·전월세·분양권전매)" collectedAt={collectedAt} />
+        <div className="card p-8 text-center">
+          <p className="font-semibold text-slate-800">아직 수집된 부동산 데이터가 없습니다.</p>
+          <p className="mt-2 text-sm text-slate-500">관리자가 국토교통부 실거래가 수집을 실행하면 이 화면에 표시됩니다. 가상의 가격은 표시하지 않습니다.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      <DataCollectionInfo source={activeSource} collectedAt={activeCollectedAt} />
       <div className="card flex flex-wrap items-center gap-3 p-4">
         <Seg value={type} onChange={setType} options={(["sale", "jeonse", "monthly"] as TxType[]).map((v) => ({ l: `${TYPE_LABEL[v]} ${v === "sale" ? counts.sale + counts.presale : counts[v]}건`, v }))} />
         {type === "sale" && counts.presale > 0 && <span className="text-xs text-ink-500">분양권전매 포함 · 분양권전매 가격에는 프리미엄이 포함되어 있습니다.</span>}

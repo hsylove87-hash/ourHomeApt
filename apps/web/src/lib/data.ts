@@ -1,5 +1,6 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/data-client";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { createClient, hasAccess } from "@/lib/supabase/data-client";
 import {
   issues as mockIssues, notices as mockNotices, type Issue, type Notice, type Trade,
 } from "@/lib/mock";
@@ -369,4 +370,112 @@ export async function getRealEstate() {
     : null;
 
   return { trades, priceTrend, volumeTrend, summary, sample: false, areaSummaries, defaultArea };
+}
+
+export async function getLastCollectedAt(board: "notice" | "community"): Promise<string | null> {
+  if (!hasAccess()) return null;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (key && url) {
+    const admin = createAdminClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data } = await admin
+      .from("collection_runs")
+      .select("finished_at")
+      .eq("board", board)
+      .eq("status", "success")
+      .not("finished_at", "is", null)
+      .order("finished_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (data?.finished_at) return String(data.finished_at);
+  }
+  const supabase = createClient();
+  const table = board === "notice" ? "notices" : "community_posts";
+  const { data } = await supabase.from(table).select("collected_at").order("collected_at", { ascending: false }).limit(1).maybeSingle();
+  return data?.collected_at ? String(data.collected_at) : null;
+}
+
+export type ScheduleCategory = "elevator" | "disinfection" | "facility" | "meeting" | "community" | "general";
+export type UpcomingSchedule = {
+  id: string;
+  noticeId: string;
+  date: string;
+  endDate: string | null;
+  dateLabel: string;
+  dDay: number;
+  title: string;
+  time: string | null;
+  location: string | null;
+  target: string | null;
+  category: ScheduleCategory;
+};
+
+type RawScheduleItem = {
+  date?: string;
+  end_date?: string | null;
+  title?: string;
+  time?: string | null;
+  location?: string | null;
+  target?: string | null;
+  category?: string;
+};
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+function kstTodayStr(): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+}
+
+function diffDays(fromYmd: string, toYmd: string): number {
+  const [fy, fm, fd] = fromYmd.split("-").map(Number);
+  const [ty, tm, td] = toYmd.split("-").map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
+
+function formatScheduleDate(ymd: string): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${String(m).padStart(2, "0")}.${String(d).padStart(2, "0")} (${wd})`;
+}
+
+export async function getUpcomingSchedules(limit = 10): Promise<UpcomingSchedule[]> {
+  if (!hasAccess()) return [];
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("notices")
+    .select("id,title,headline,schedules")
+    .not("schedules", "is", null)
+    .order("published_at", { ascending: false })
+    .limit(100);
+  if (error || !data?.length) return [];
+
+  const today = kstTodayStr();
+  const out: UpcomingSchedule[] = [];
+  for (const n of data) {
+    const items = Array.isArray(n.schedules) ? (n.schedules as RawScheduleItem[]) : [];
+    items.forEach((it, idx) => {
+      const d = String(it.date ?? "").trim();
+      const title = String(it.title ?? "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !title) return;
+      const endDate = it.end_date && /^\d{4}-\d{2}-\d{2}$/.test(it.end_date) ? it.end_date : null;
+      if ((endDate ?? d) < today) return;
+      const rawDiff = diffDays(today, d);
+      const dDay = rawDiff <= 0 ? 0 : rawDiff;
+      const cat = (["elevator", "disinfection", "facility", "meeting", "community", "general"].includes(String(it.category)) ? it.category : "general") as ScheduleCategory;
+      out.push({
+        id: `${n.id}-${idx}`,
+        noticeId: n.id as string,
+        date: d,
+        endDate,
+        dateLabel: formatScheduleDate(d),
+        dDay,
+        title,
+        time: it.time ? String(it.time) : null,
+        location: it.location ? String(it.location) : null,
+        target: it.target ? String(it.target) : null,
+        category: cat,
+      });
+    });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, limit);
 }
