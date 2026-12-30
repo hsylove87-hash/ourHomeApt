@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/react";
 import "./globals.css";
 import Shell from "@/components/Shell";
 import LocationGate from "@/components/LocationGate";
@@ -39,6 +40,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LocationGate bypass={bypass} allowed={allowed}>
           {allowed ? <Shell user={user} info={info}>{children}</Shell> : null}
         </LocationGate>
+        {/* Vercel Web Analytics: 운영 배포에서만 페이지뷰를 서버로 전송(개발 모드는 콘솔 로그만). 개인정보·위치 좌표 수집 없음. */}
+        <Analytics />
       </body>
     </html>
   );
