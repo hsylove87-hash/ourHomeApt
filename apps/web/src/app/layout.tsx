@@ -5,6 +5,7 @@ import LocationGate from "@/components/LocationGate";
 import { getProfile, getHeaderInfo } from "@/lib/data";
 import { hasGeoPass } from "@/lib/geopass";
 import { headers } from "next/headers";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: "우리 아파트 AI",
@@ -39,6 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LocationGate bypass={bypass} allowed={allowed}>
           {allowed ? <Shell user={user} info={info}>{children}</Shell> : null}
         </LocationGate>
+        <Analytics />
       </body>
     </html>
   );
